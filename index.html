@@ -171,6 +171,20 @@ const novasNfsDez=["SEGU4101446", "TCLU6581620", "CMAU9675036", "BMOU4933541"];
 async function atualizarNfs(){const c=PC+"_imports",id="nf_20261201_v1";const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;for(const x of pd.filter(x=>!x.descarga&&nfDados[x.container])){const y=nfPatch(x);await setDoc(doc(db,PC,x.id),y);pd=pd.map(z=>z.id===x.id?y:z);pstore();}await setDoc(doc(db,c,id),{data:new Date().toISOString()});}
 async function atualizarNfsLote3(){const c=PC+"_imports",id="nf_20261201_v3";const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;for(const x of pd.filter(x=>!x.descarga&&["HLBU1963340","HLBU2210994"].includes(x.container))){const y={...nfPatch(x),limite:"2026-12-06"};await setDoc(doc(db,PC,x.id),y,{merge:true});pd=pd.map(z=>z.id===x.id?y:z);pstore();}await setDoc(doc(db,c,id),{data:new Date().toISOString()});}
 async function atualizarNfsDez(){const c=PC+"_imports",id="nf_20261201_v2";const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;for(const x of pd.filter(x=>!x.descarga&&(novasNfsDez.includes(x.container)||demurrageDez[x.projeto]))){const prazo=demurrageDez[x.projeto];const y={...(novasNfsDez.includes(x.container)?nfPatch(x):x),...(prazo?{limite:prazo}:{})};await setDoc(doc(db,PC,x.id),y);pd=pd.map(z=>z.id===x.id?y:z);pstore();}await setDoc(doc(db,c,id),{data:new Date().toISOString()});}
+const programacaoDez = {"2609037": {"programada": "2026-12-02", "descricao": "COLCHA EVOLUTION / SAARA / STING / TWISTER"}, "2610006": {"programada": "2026-12-03", "descricao": "CESTO RETRÁTIL / ESCOVA FÁCIL / LONGO ALCANCE / ESCOVÃO / RODO / ROLO / KIT MULTIUSO", "limite": "2026-12-04"}, "2610017": {"programada": "2026-12-03", "descricao": "DESCANSO DE PANELA / ESCORREDOR / ORGANIZADORES / TÁBUA"}, "2608062": {"programada": "2026-12-07", "descricao": "NOVO MOP LAVA E SECA", "limite": "2026-12-09"}, "2609080": {"programada": "2026-12-07", "descricao": "ESCOVA SANITÁRIA / LIXEIRA MATTE / REDONDA / PORTA PAPEL"}, "2610005": {"programada": "2026-12-07", "descricao": "TAPETE REMIX POPCORN"}, "2610044": {"programada": "2026-12-08", "descricao": "LIXEIRA BASCULANTE 3L / 5L / LINEA 5L", "limite": "2026-12-10"}, "2609022": {"programada": "2026-12-09", "descricao": "MOP LAVA E SECA / GIRATÓRIO 3 EM 1", "limite": "2026-12-11"}, "2610016": {"programada": "2026-12-10", "descricao": "TOALHA SUNSET", "limite": "2026-12-12"}, "2610043": {"programada": "2026-12-10", "descricao": "JOGO DE CAMA NEO PREMIERE / SUBLIME", "limite": "2026-12-12"}, "2610040": {"programada": "2026-12-11", "descricao": "KIT PANO / PANOS", "limite": "2026-12-14"}, "2610007": {"programada": "2026-12-11", "descricao": "LIXEIRA BASCULANTE 3L / 5L / 12L", "limite": "2026-12-14"}, "2610041": {"programada": "2026-12-11", "descricao": "EDREDOM ECOPLUMA", "limite": "2026-12-14"}};
+const containersProgramacao = new Set(["HAMU3191970", "BSIU8222547", "MSBU7217984", "FANU3700431", "TEMU7829909", "CMAU9675036", "TIIU8364615", "FANU1141289", "HAMU3052255", "HPCU5293910", "SEGU5690192", "CAIU9681545", "KOCU4393896", "FANU3766296", "CAAU8550147", "HLXU8580205", "TCNU6552316", "TIIU8774754", "UETU9383936", "UETU9385651", "MRKU3883480", "UETU9273712", "HAMU2862138", "TXGU7086832", "TCNU6223054", "BMOU4933541", "HAMU2000107", "HAMU3532980", "UETU9371597", "TCLU6581620", "SEGU4101446"]);
+async function atualizarProgramacaoDez(){
+ const c=PC+'_imports',id='programacao_20261201_v1';
+ const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;
+ for(const x of pd.filter(x=>!x.descarga&&containersProgramacao.has(vnorm(x.container))&&programacaoDez[x.projeto])){
+  const r=programacaoDez[x.projeto];const patch={programada:r.programada};
+  if(!String(x.descricao||'').trim())patch.descricao=r.descricao;
+  if(r.limite)patch.limite=r.limite;
+  await setDoc(doc(db,PC,x.id),patch,{merge:true});
+  pd=pd.map(z=>z.id===x.id?{...z,...patch}:z);pstore();
+ }
+ await setDoc(doc(db,c,id),{data:new Date().toISOString()});
+}
 let autoImportBusy=false;
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
@@ -180,7 +194,7 @@ async function importarAutomatico(){
  if($('pstatus').textContent!=='Firebase: online'||$('vstatus').textContent!=='Firebase: online'){$('pinfo').textContent='Aguardando conexão com Firebase para cadastrar o lote automaticamente, sem duplicar registros.';return;}
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocs(collection(db,PC+'_imports'));
- if(m.docs.some(x=>x.id==='fotos_oficiais_41_20261201')){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();return;}
+ if(m.docs.some(x=>x.id==='fotos_oficiais_41_20261201')){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();return;}
  let n=0;
  for(const r of loteFotos){
  if(!adminV())return;
@@ -189,7 +203,7 @@ async function importarAutomatico(){
  const x={...Object.fromEntries(pkeys.map(k=>[k,''])),...r,id:'foto_20261201_'+r.container,data:d?.data||'2026-12-01',hora:d?.hora||'08:00',local:d?.local||'',prior:false};
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
- await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();
+ await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();
  $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';
  }catch(e){console.error(e);$('pinfo').textContent='Cadastro automático pendente. Abra a aba novamente para tentar sincronizar.';}
  finally{autoImportBusy=false;prender();}
