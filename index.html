@@ -96,6 +96,40 @@
 #transportSave{background:#115ba5;color:white;flex:1;max-width:270px}
 #transportSave:hover{background:#0c4784}
 @media(max-width:400px){#transportDialog .schedule-head,#transportDialog .schedule-body{padding:18px}#transportDialog .actions{padding:14px 18px;flex-direction:column-reverse;align-items:stretch}#transportSave{max-width:none}#transportDialog .form{grid-template-columns:minmax(0,1fr)}}
+</style><style>
+@media screen {
+body.modo-transportadora{background:#eef3f9;color:#172b43}
+.modo-transportadora .top{background:#123b64;padding:23px 28px;border-bottom:4px solid #2879c4}
+.modo-transportadora .top h1{font-size:23px;letter-spacing:.6px;font-weight:800}
+.modo-transportadora .sair-top{background:transparent;border:1px solid #ffffff80;border-radius:7px;font-size:12px;padding:9px 18px}
+.modo-transportadora .wrap{max-width:1600px;padding:22px clamp(12px,3vw,40px)}
+.modo-transportadora #vtabs{margin:0 0 18px}
+.modo-transportadora #tabVaz{border:0;border-radius:6px;background:#dceafb;color:#174b80;font-size:12px;letter-spacing:.4px;padding:10px 16px}
+.modo-transportadora #vcards{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.modo-transportadora #vcards .card{border:1px solid #dbe4ee;border-top:3px solid #327bc1;border-radius:10px;box-shadow:0 2px 5px #123b6408;padding:14px 16px;min-width:0}
+.modo-transportadora #vcards .card b{display:block;color:#174b80;font-size:28px;font-variant-numeric:tabular-nums}
+.modo-transportadora #vcards .card small{font-size:12px;font-weight:600;color:#53677d;line-height:1.4}
+.modo-transportadora #vcards .card:nth-child(4){border-top-color:#208451}.modo-transportadora #vcards .card:nth-child(5){border-top-color:#d18b20}.modo-transportadora #vcards .card:nth-child(6){border-top-color:#bd3030}
+.modo-transportadora #vazioView .panel{border:1px solid #dbe4ee;border-radius:10px;box-shadow:0 2px 6px #123b6408;padding:18px 20px;margin-bottom:18px}
+.modo-transportadora #vazioView h2{font-size:16px;color:#174b80;letter-spacing:.2px;margin:0 0 12px}
+.modo-transportadora #vazioView .filters{gap:10px}
+.modo-transportadora #vazioView .filters input,.modo-transportadora #vazioView .filters select{height:40px;border:1px solid #c9d7e5;border-radius:7px;color:#243b53;background:white;font-size:13px;min-width:0;max-width:100%}
+.modo-transportadora #vsearch{flex:1 1 250px}
+.modo-transportadora #vazioView .table-area{border:1px solid #d4e0ec;border-radius:10px;box-shadow:0 2px 6px #123b6408;margin-bottom:18px}
+.modo-transportadora #vazioView .title-table{background:#fff;color:#174b80;border:0;text-align:left;padding:17px 20px;font-size:17px;letter-spacing:.3px}
+.modo-transportadora #vazioView table{min-width:940px;table-layout:fixed}
+.modo-transportadora #vazioView th{background:#205785;color:white;border:0;font-size:11px;letter-spacing:.25px;padding:12px 8px;line-height:1.35}
+.modo-transportadora #vazioView td{border:0;border-bottom:1px solid #e0e7ef;font-size:13px;padding:13px 8px;line-height:1.4;overflow-wrap:anywhere;color:#243b53}
+.modo-transportadora #vazioView tbody tr:last-child td{border-bottom:0}
+.modo-transportadora #vbody td:first-child{font-weight:800;color:#174b80}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(1){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(2){width:5%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(3){width:10%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(4){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(5){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(6){width:10%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(7){width:13%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(8){width:16%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(9){width:10%}
+.modo-transportadora #vbody tr.vcritical,.modo-transportadora #vbody tr.vurgent{background:#fff0ef}.modo-transportadora #vbody tr.vattention{background:#fff8e7}
+.modo-transportadora #vbody tr.vcritical td:nth-child(4),.modo-transportadora #vbody tr.vurgent td:nth-child(4),.modo-transportadora #vbody tr.vattention td:nth-child(4){font-weight:700;color:#a52a22}
+.modo-transportadora #vbody button.edit{background:#1766ad;color:white;font-weight:700;padding:9px 12px;border-radius:6px;font-size:12px}
+.modo-transportadora #prevPanel{margin-top:0}.modo-transportadora #prevPanel .prev-head h2{margin:0}.modo-transportadora #prevPanel .prev-date{font-size:12px;color:#53677d;font-weight:600}.modo-transportadora #prevDate{border:1px solid #d5e1ed;border-radius:6px;background:#f1f6fc;padding:8px;color:#174b80;font:inherit}.modo-transportadora #prevPanel .prev-note{line-height:1.5;margin:10px 0;color:#53677d}.modo-transportadora #prevPanel table{min-width:0;table-layout:auto}.modo-transportadora #prevPanel .table-area{margin:12px 0;box-shadow:none;border-radius:7px}.modo-transportadora #prevStatus{margin-bottom:0!important}
+@media(max-width:1050px){.modo-transportadora #vcards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.modo-transportadora .top{padding:16px 10px}.modo-transportadora .top h1{font-size:16px;padding-right:64px}.modo-transportadora .sair-top{right:10px;padding:8px}.modo-transportadora #vcards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.modo-transportadora #vcards .card{padding:10px}.modo-transportadora #vazioView .panel{padding:13px}.modo-transportadora #vazioView .filters>*{flex:1 1 100%}.modo-transportadora #vazioView .title-table{padding:13px;font-size:15px}}
+}
 </style></head><body>
 <div class="login" id="loginScreen"><div class="login-box"><h1>Sistema de Movimentações</h1><p>Containers - CAMESA</p><input id="pass" type="password" placeholder="Senha" autofocus><button id="entrar">ENTRAR</button><p id="loginErro" style="display:none;color:#b42318">Senha incorreta ou acesso expirado.</p></div></div>
 <div class="app" id="app"><div class="top"><h1>MOVIMENTAÇÕES DE CONTAINERS</h1><button class="btn red sair-top" id="sair">SAIR</button></div><div class="wrap"><nav class="tabs" id="vtabs" hidden><button class="chip active" id="tabMov">MOVIMENTAÇÕES</button><button class="chip admin-only" id="tabVaz">CONTAINERS VAZIOS</button><button class="chip" id="tabPat">CONTAINERS BAIXADOS NO PÁTIO</button><button class="chip admin-only" id="tabFotos">FOTOS DO PÁTIO</button></nav><section id="movView">
