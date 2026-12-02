@@ -146,6 +146,22 @@ body.modo-transportadora{background:#eef3f9;color:#172b43}
 .modo-transportadora .vdescription{display:none!important} #vbody .vcontainercode{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:110px} #vbody .vdescription{min-width:150px;white-space:normal;overflow-wrap:break-word} #vbody .vproject{white-space:nowrap}
 .modo-transportadora #vazioView table:has(#vbody) th:nth-child(1){width:8%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(2){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(3){width:5%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(4){width:10%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(5){width:11%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(6){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(7){width:9%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(8){width:13%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(9){width:12%}.modo-transportadora #vazioView table:has(#vbody) th:nth-child(10){width:8%}
 .modo-transportadora #vbody tr.vcritical td:nth-child(4),.modo-transportadora #vbody tr.vurgent td:nth-child(4),.modo-transportadora #vbody tr.vattention td:nth-child(4){color:#243b53;font-weight:400}.modo-transportadora #vbody tr.vcritical td:nth-child(5),.modo-transportadora #vbody tr.vurgent td:nth-child(5),.modo-transportadora #vbody tr.vattention td:nth-child(5){color:#a52a22;font-weight:700}.modo-transportadora #vbody td:nth-child(2){font-weight:800;color:#174b80}
+</style><style>
+@media screen {
+.modo-transportadora #vazioView table:has(#vbody){min-width:1100px;table-layout:fixed}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(1){width:8%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(2){width:12%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(4){width:5%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(5){width:10%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(6){width:11%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(7){width:11%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(8){width:9%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(9){width:12%}
+.modo-transportadora #vazioView table:has(#vbody) th:nth-child(10){width:12%}
+.modo-transportadora #vazioView table:has(#vbody) th:last-child{width:10%;min-width:110px}
+.modo-transportadora #vbody td:last-child{white-space:nowrap;overflow-wrap:normal;word-break:normal;text-align:center;padding:10px 6px}
+.modo-transportadora #vbody td:last-child button{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:88px;width:auto;max-width:none;padding:10px 14px;line-height:1.2}
+}
 </style></head><body>
 <div class="login" id="loginScreen"><div class="login-box"><h1>Sistema de Movimentações</h1><p>Containers - CAMESA</p><input id="pass" type="password" placeholder="Senha" autofocus><button id="entrar">ENTRAR</button><p id="loginErro" style="display:none;color:#b42318">Senha incorreta ou acesso expirado.</p></div></div>
 <div class="app" id="app"><div class="top"><h1>MOVIMENTAÇÕES DE CONTAINERS</h1><button class="btn red sair-top" id="sair">SAIR</button></div><div class="wrap"><nav class="tabs" id="vtabs" hidden><button class="chip active" id="tabMov">MOVIMENTAÇÕES</button><button class="chip admin-only" id="tabVaz">CONTAINERS VAZIOS</button><button class="chip" id="tabPat">CONTAINERS BAIXADOS NO PÁTIO</button><button class="chip admin-only" id="tabFotos">FOTOS DO PÁTIO</button></nav><section id="movView">
