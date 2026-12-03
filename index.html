@@ -339,15 +339,41 @@ async function prioridadeFotoV5(){const c=PC+'_imports',id='prioridade_foto_2026
 let autoImportBusy=false;
 async function atualizarSunsetDia02(){const c=PC+'_imports',id='nf_sunset_20261202_v7';const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;const x=pd.find(x=>!x.descarga&&vnorm(x.container)==='TCNU6223054');if(!x)return;const patch={descricao:'TOALHA SUNSET BANHO SORTIDO',cxs:1218,refs:1,nf:'',limite:'2026-12-13',programada:'2026-12-10'};await setDoc(doc(db,PC,x.id),patch,{merge:true});Object.assign(x,patch);pstore();await setDoc(doc(db,c,id),{data:new Date().toISOString()});}
 async function atualizarNfsDia02(){const c=PC+'_imports',id='nf_20261202_v6';const m=await getDocs(collection(db,c));if(m.docs.some(x=>x.id===id))return;const prazos={UETU9245691:'2026-12-06',HAMU2694749:'2026-12-06',UETU9239111:'2026-12-06',TRHU7304046:'2026-12-04'};for(const x of pd.filter(x=>!x.descarga&&prazos[vnorm(x.container)])){const r=nfDados[vnorm(x.container)];const patch={descricao:r[0],cxs:r[1],refs:r[2],nf:'',limite:prazos[vnorm(x.container)],prior:true};await setDoc(doc(db,PC,x.id),patch,{merge:true});Object.assign(x,patch);pstore()}await setDoc(doc(db,c,id),{data:new Date().toISOString()});}
+
+// Revisão dos vencimentos do gerente — 03/12/2026.
+const demurrageGerente03 = Object.freeze({"2609080": "2026-12-13", "2610041": "2026-12-13", "2610040": "2026-12-13", "2610005": "2026-12-13", "2610018": "2026-12-13", "2610007": "2026-12-13", "2610016": "2026-12-13", "2610043": "2026-12-12", "2609022": "2026-12-10", "2610017": "2026-12-10", "2610044": "2026-12-10", "2609037": "2026-12-09", "2608062": "2026-12-08"});
+function projetoDemGerente(d){return String(d.projeto||'').trim()||String(d.obs||'').match(/\bProjeto\s+(\d+)\b/i)?.[1]||'';}
+function prazoDemGerente(d,projetoVinculado=''){return demurrageGerente03[projetoDemGerente(d)||projetoVinculado]||'';}
+async function atualizarDemurrageGerente03(){
+ if(!adminV())return;
+ const marker=doc(db,PC+'_imports','demurrage_gerente_20261203_v1');
+ const [markers,patio,vazios]=await Promise.all([getDocsFromServer(collection(db,PC+'_imports')),getDocsFromServer(collection(db,PC)),getDocsFromServer(collection(db,VC))]);
+ if(!adminV())return;
+ if(markers.docs.some(x=>x.id==='demurrage_gerente_20261203_v1'))return;
+ const batch=writeBatch(db),patChanges=new Map(),vChanges=new Map();
+ const projetos=new Map(patio.docs.map(x=>[x.id,projetoDemGerente(x.data())]));
+ for(const x of patio.docs){const d=x.data(),limite=prazoDemGerente(d);if(limite&&d.limite!==limite){batch.update(doc(db,PC,x.id),{limite});patChanges.set(x.id,limite);}}
+ for(const x of vazios.docs){const d=x.data(),vinculado=x.id.startsWith('pat_')?projetos.get(x.id.slice(4)):'';const limite=prazoDemGerente(d,vinculado);if(limite&&d.limite!==limite){batch.update(doc(db,VC,x.id),{limite});vChanges.set(x.id,limite);}}
+ // A transação em lote não recria registros excluídos e não altera outros campos.
+ if(patChanges.size+vChanges.size>=500)throw Error('Revisão de demurrage excede o limite de um lote.');
+ batch.set(marker,{data:new Date().toISOString(),projetos:13,cheiosHistorico:patChanges.size,vaziosHistorico:vChanges.size,ajusteProjeto:'2010007 -> 2610007'});
+ if(!adminV())return;
+ await batch.commit();
+ pd=patio.docs.map(x=>({...x.data(),id:x.id,...(patChanges.has(x.id)?{limite:patChanges.get(x.id)}:{})}));
+ vd=vazios.docs.map(x=>({...x.data(),id:x.id,...(vChanges.has(x.id)?{limite:vChanges.get(x.id)}:{})}));
+ pstore();vstore();prender();vrender();
+ $('pinfo').textContent='Demurrage atualizado conforme gerente (03/12/2026). '+(patChanges.size+vChanges.size)+' registro(s) corrigido(s).';
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
  await carregar();await vsync();await psync();
  if(!adminV())return;
- if($('pstatus').textContent!=='Firebase: online'||$('vstatus').textContent!=='Firebase: online'){$('pinfo').textContent='Aguardando conexão com Firebase para cadastrar o lote automaticamente, sem duplicar registros.';return;}
+ if($('pstatus').textContent!=='Firebase: online'||!$('vstatus').textContent.startsWith('Firebase: ')){$('pinfo').textContent='Aguardando conexão com Firebase para cadastrar o lote automaticamente, sem duplicar registros.';return;}
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocs(collection(db,PC+'_imports'));
- if(m.docs.some(x=>x.id==='fotos_oficiais_41_20261201')){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();return;}
+ if(m.docs.some(x=>x.id==='fotos_oficiais_41_20261201')){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();return;}
  let n=0;
  for(const r of loteFotos){
  if(!adminV())return;
@@ -356,7 +382,7 @@ async function importarAutomatico(){
  const x={...Object.fromEntries(pkeys.map(k=>[k,''])),...r,id:'foto_20261201_'+r.container,data:d?.data||todayV().slice(0,7)+'-01',hora:d?.hora||'08:00',local:d?.local||'',prior:false};
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
- await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();
+ await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();
  $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';
  }catch(e){console.error(e);$('pinfo').textContent='Cadastro automático pendente. Abra a aba novamente para tentar sincronizar.';}
  finally{autoImportBusy=false;prender();}
