@@ -925,7 +925,7 @@ function prevRender(){
  for(const x of rows){
   const tr=document.createElement('tr'),state=prevCombinedState(x);if(state.done)done++;if(state.state==='dock')docked++;if(state.pending)pending++;
   cell(tr,x.container);const td=cell(tr,'','prev-state-cell');const badge=document.createElement('span');badge.className='prev-state prev-'+state.state;badge.textContent=state.done?'DESCARREGADO':state.state==='dock'?'ENCOSTADO NA DOCA':'AGUARDANDO';td.append(badge);
-  if(state.state==='dock'){const time=document.createElement('small');time.className='prev-dock-time';time.textContent=state.docaHora?('Desde '+(state.docaData&&state.docaData!==x.data?fmtData(state.docaData)+' às ':'')+state.docaHora):'Horário não registrado';td.append(time);}
+  if(state.state==='dock'&&state.docaHora){const time=document.createElement('small');time.className='prev-dock-time';time.textContent=('Desde '+(state.docaData&&state.docaData!==x.data?fmtData(state.docaData)+' às ':'')+state.docaHora);td.append(time);}
   if(state.pending){const note=document.createElement('small');note.className='prev-sync-note';note.textContent='Sincronização pendente';td.append(note);}
   cell(tr,fmtData(x.data));
   if(a){const ac=cell(tr,'');vb(ac,'Editar','edit',()=>{if(!adminV()||prevBusy)return;prevEdit=x.id;$('prevContainer').value=x.container;$('prevSave').textContent='SALVAR ALTERAÇÃO';$('prevCancel').hidden=false;$('prevContainer').focus()});vb(ac,'Excluir','del',()=>prevDelete(x));}
