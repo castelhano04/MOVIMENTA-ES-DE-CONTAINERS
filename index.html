@@ -266,7 +266,7 @@ function salvarLocal(){write(KEY_DADOS,dados)}function guardarPendentes(){write(
 function sair(){stopVLive();if($("emergencyDialog").open)$("emergencyDialog").close();if($("transportDialog").open)$("transportDialog").close();if($("fotoDialog").open)$("fotoDialog").close();if($('vexitDialog').open)$('vexitDialog').close();sessionStorage.removeItem('movModo');modo='';clearTimeout(timer);$('app').style.display='none';$('loginScreen').style.display='flex';$('pass').value='';$('loginErro').style.display='none'}
 function verificar(){if(!permitido()){sair();return false}return true}
 function login(){const p=$('pass').value;let m=p==='2026'?'transportadora':p===SENHA_ADMIN?'admin':p===SENHA_CONSULTA?'consulta':p===SENHA_TEMP&&tempValido()?'temporario':'';if(!m){$('loginErro').style.display='block';return}modo=m;sessionStorage.setItem('movModo',modo);abrir()}
-function abrir(){if(!verificar())return;abasConsultadas.clear();atualizacoesPorAba.clear();baixaConsultada.clear();$('loginScreen').style.display='none';$('app').style.display='block';document.body.classList.toggle('modo-transportadora',modo==='transportadora');document.body.classList.toggle('modo-consulta',modo==='consulta');if(modo==='transportadora'){document.querySelector('.top h1').textContent='CAMESA — CONTAINERS VAZIOS';$('vtabs').hidden=false;$('movView').hidden=true;$('patView').hidden=true;$('fotoView').hidden=true;$('vHistView').hidden=true;$('vazioView').hidden=false;$('tabVHist').classList.remove('active');$('tabVaz').classList.add('active');$('vmonth').value=todayV().slice(0,7);vd=read('vaziosTransportCacheV1',[]);vrender();prevOpen();primeiraAtualizacao();resetarInatividade();return;}vd=read(VK);document.querySelector('.top h1').textContent='MOVIMENTAÇÕES DE CONTAINERS';document.body.classList.toggle('modo-consulta',modo==='consulta');$('badgeModo').textContent=modo==='admin'?'ADMIN':modo==='temporario'?'ADMIN TEMPORÁRIO':'CONSULTA';$('avisoTemporario').hidden=modo!=='temporario';$('vtabs').hidden=!(modo==='admin'||modo==='consulta');montarMeses();inicializarForm();render();vtab(false);resetarInatividade()}
+function abrir(){if(!verificar())return;iniciarAtualizacao3h();abasConsultadas.clear();atualizacoesPorAba.clear();baixaConsultada.clear();$('loginScreen').style.display='none';$('app').style.display='block';document.body.classList.toggle('modo-transportadora',modo==='transportadora');document.body.classList.toggle('modo-consulta',modo==='consulta');if(modo==='transportadora'){document.querySelector('.top h1').textContent='CAMESA — CONTAINERS VAZIOS';$('vtabs').hidden=false;$('movView').hidden=true;$('patView').hidden=true;$('fotoView').hidden=true;$('vHistView').hidden=true;$('vazioView').hidden=false;$('tabVHist').classList.remove('active');$('tabVaz').classList.add('active');$('vmonth').value=todayV().slice(0,7);vd=read('vaziosTransportCacheV1',[]);vrender();prevOpen();primeiraAtualizacao();resetarInatividade();return;}vd=read(VK);document.querySelector('.top h1').textContent='MOVIMENTAÇÕES DE CONTAINERS';document.body.classList.toggle('modo-consulta',modo==='consulta');$('badgeModo').textContent=modo==='admin'?'ADMIN':modo==='temporario'?'ADMIN TEMPORÁRIO':'CONSULTA';$('avisoTemporario').hidden=modo!=='temporario';$('vtabs').hidden=!(modo==='admin'||modo==='consulta');montarMeses();inicializarForm();render();vtab(false);resetarInatividade()}
 function resetarInatividade(){if(!modo)return;clearTimeout(timer);timer=setTimeout(sair,3*60*1000)}
 ['mousemove','mousedown','click','scroll','keypress','keydown','touchstart'].forEach(e=>document.addEventListener(e,resetarInatividade));setInterval(()=>{if(modo==='temporario'&&!tempValido()){alert('O acesso temporário expirou.');sair()}},15000);
 function inicializarForm(){const n=new Date();$('data').value=[n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-');$('hora').value=n.toTimeString().slice(0,5);$('operador').value=localStorage.getItem('ultimoOperador')||'IVAIR';$('solicitante').value=localStorage.getItem('ultimoSolicitante')||'ANDERSON'}
@@ -549,13 +549,14 @@ async function atualizarNfsDia07(){
 // Lote de ingresso 04–07/12/2026: cadastro único, sem sobrescrever dados.
 const loteIngresso07 = Object.freeze([{"projeto": "2609059", "container": "HAMU1503853", "limite": "2026-12-18"}, {"projeto": "2609075", "container": "HAMU1626307", "limite": "2026-12-18"}, {"projeto": "2609075", "container": "HLXU8372644", "limite": "2026-12-18"}, {"projeto": "2610034", "container": "UASU1069459", "limite": "2026-12-18"}, {"projeto": "2610035", "container": "UETU9439779", "limite": "2026-12-18"}, {"projeto": "2610048", "container": "HAMU4073416", "limite": "2026-12-18"}, {"projeto": "2610048", "container": "HAMU4767989", "limite": "2026-12-18"}, {"projeto": "2610056", "container": "FANU3728681", "limite": "2026-12-18"}, {"projeto": "2610059", "container": "ONEU1503752", "limite": "2026-12-18"}, {"projeto": "2610062", "container": "BEAU5412163", "limite": "2026-12-18"}, {"projeto": "2610068", "container": "BEAU4719617", "limite": "2026-12-18"}, {"projeto": "2611006", "container": "HAMU4050581", "limite": "2026-12-18"}, {"projeto": "2611006", "container": "HAMU4417194", "limite": "2026-12-18"}, {"projeto": "2610042", "container": "HAMU3182080", "limite": "2026-12-19"}, {"projeto": "2610042", "container": "HAMU3538165", "limite": "2026-12-19"}, {"projeto": "2610042", "container": "BEAU4171610", "limite": "2026-12-19"}, {"projeto": "2610042", "container": "HLBU1566044", "limite": "2026-12-19"}, {"projeto": "2610042", "container": "HAMU3119410", "limite": "2026-12-19"}, {"projeto": "2610063", "container": "BMOU4931826", "limite": "2026-12-19"}, {"projeto": "2611008", "container": "HAMU5189606", "limite": "2026-12-19"}]);
 let ingresso07Concluido=false;
+let ingresso07Resumo="";
 async function importarIngresso07(){
  if(!adminV())return false;
- if(ingresso07Concluido)return true;
- const marker=doc(db,PC+'_imports','ingresso_20261207_20_v1');
+ if(ingresso07Concluido){if(ingresso07Resumo)$('pinfo').textContent=ingresso07Resumo;return true;}
+ const marker=doc(db,PC+'_imports','ingresso_20261207_20_revisao_v2');
  const done=await getDocFromServer(marker);
  if(!adminV())return false;
- if(done.exists()){ingresso07Concluido=true;return true;}
+ if(done.exists() && done.data().total===loteIngresso07.length){ingresso07Concluido=true;return true;}
  // O pátio já foi carregado por psync; consultar somente os códigos deste lote nos vazios e nas movimentações.
  const cadastrados=new Set(pd.map(x=>codigoSaidaV(x.container)));
  const candidatos=loteIngresso07.filter(r=>!cadastrados.has(r.container));
@@ -569,25 +570,26 @@ async function importarIngresso07(){
  if(!adminV())return false;
  const items=novos.map(r=>{
   // A primeira baixa da janela de chegada tem precedência sobre uma baixa antiga do mesmo equipamento.
-  const d=primeiraBaixa(movs.filter(m=>m.data>='2026-12-04'&&m.data<='2026-12-07'),r.container);
+  const d=primeiraBaixa(movs.filter(m=>m.data>='2026-12-04'&&m.data<='2026-12-07').map(m=>({...m,container:codigoSaidaV(m.container)})),r.container);
   return {...Object.fromEntries(pkeys.map(k=>[k,''])),...r,id:'ingresso_20261207_'+r.container,data:d?.data||'2026-12-01',hora:d?.hora||'08:00',local:d?.local||'ITJ',prior:false};
  });
  // Marcador e novos documentos são gravados atomicamente. Nenhum documento existente é atualizado.
  const result=await runTransaction(db,async tx=>{
-  const m=await tx.get(marker);if(m.exists())return {concurrent:true,added:[]};
+  const m=await tx.get(marker);if(m.exists() && m.data().total===loteIngresso07.length)return {concurrent:true,added:[]};
   const refs=items.map(x=>doc(db,PC,x.id));
   const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
   if(!adminV())throw Error('Acesso encerrado.');
   const added=[];
   for(let i=0;i<items.length;i++)if(!snaps[i].exists()){tx.set(refs[i],items[i]);added.push(items[i]);}
-  tx.set(marker,{data:new Date().toISOString(),total:20,incluidos:added.length,jaExistentes:20-added.length});
+  tx.set(marker,{data:new Date().toISOString(),total:loteIngresso07.length,incluidos:added.length,jaExistentes:loteIngresso07.length-added.length});
   return {concurrent:false,added};
  });
  if(!adminV())return false;
  if(result.concurrent){const snap=await getDocsFromServer(collection(db,PC));if(!adminV())return false;pd=snap.docs.map(x=>({...x.data(),id:x.id}));}
  else pd=[...pd,...result.added.filter(x=>!pd.some(y=>y.id===x.id))];
  pstore();ingresso07Concluido=true;
- $('pinfo').textContent=result.concurrent?'Lote de 07/12 já cadastrado.':'Ingresso de 07/12: '+result.added.length+' novo(s) container(s); '+(20-result.added.length)+' já existente(s), preservados.';
+ ingresso07Resumo=result.concurrent?'Lote de 07/12 já cadastrado.':'Ingresso de 07/12: '+result.added.length+' novo(s) container(s); '+(loteIngresso07.length-result.added.length)+' já existente(s), preservados.';
+ $('pinfo').textContent=ingresso07Resumo;
  return true;
 }
 
@@ -595,7 +597,9 @@ async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
  if(!await psync()||!adminV())return false;
- if(migracoesConcluidas)return await importarIngresso07();
+ // O novo lote não depende do sucesso das migrações de NFs anteriores.
+ if(!await importarIngresso07())return false;
+ if(migracoesConcluidas)return true;
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
  if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return await importarIngresso07();}
  // Somente migrações ainda pendentes podem consultar os outros registros.
@@ -848,7 +852,7 @@ function prevDayTick(){if(prevAllowed()&&!$('vazioView').hidden&&prevEnsureDay()
 setInterval(prevDayTick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)prevDayTick()});
 
 
-// Atualização manual por aba. Primeira consulta na abertura, depois somente mediante ação.
+// Atualização manual por aba e atualização automática a cada 3 horas, por perfil.
 let migracoesConcluidas=false,atualizacaoBusy=false;
 const abasConsultadas=new Set(),atualizacoesPorAba=new Map();
 function abaAtual(){return ['movView','vazioView','vHistView','patView','fotoView'].find(k=>!$(k).hidden)||'';}
@@ -856,8 +860,41 @@ function chaveAba(k){return k==='movView'?k+':'+$('mes').value:k==='vHistView'?k
 function mostrarAtualizacao(){const k=chaveAba(abaAtual());$('atualizacaoStatus').textContent=atualizacoesPorAba.get(k)||'Dados locais • clique para atualizar';}
 function primeiraAtualizacao(){if(!permitido())return;mostrarAtualizacao();if(!abasConsultadas.has(chaveAba(abaAtual())))atualizarAbaAtual();}
 async function lerHistoricoV(){if(!queueAllowedV()||busy)return false;const role=modo,mes=$('vmonth').value;if(!/^\d{4}-\d{2}$/.test(mes))return false;busy=true;try{const snap=await getDocsFromServer(query(collection(db,VC),where('saida','>=',mes+'-01'),where('saida','<=',mes+'-31')));if(modo!==role)return false;let next=unico([...vd.filter(x=>!String(x.saida||'').startsWith(mes)),...snap.docs.map(d=>({...d.data(),id:d.id}))]);if(adminV())for(const p of vp){next=next.filter(x=>x.id!==p.id);if(!p.del)next.push(p.item);}vd=next;if(adminV())vstore();else cacheTransportV(vd);vrender();return true;}catch(e){reportQuota(e);console.error(e);return false;}finally{busy=false;}}
-async function atualizarAbaAtual(){if(!permitido()||atualizacaoBusy)return;const aba=abaAtual(),key=chaveAba(aba),role=modo;if(!aba)return;if((aba==='movView'&&role==='transportadora')||(['vazioView','vHistView'].includes(aba)&&!queueAllowedV())||(aba==='patView'&&!podeConsultarPat())||(aba==='fotoView'&&!adminV()))return;atualizacaoBusy=true;const btn=$('atualizarAba');btn.disabled=true;btn.textContent='ATUALIZANDO...';$('atualizacaoStatus').textContent='Consultando somente esta aba...';let ok=false;try{switch(aba){case 'movView':ok=await carregar();break;case 'vazioView':if(readQueueV().some(q=>!q.manualOnly)&&adminV())await syncQueueV(true);ok=adminV()?await vsync():await lerVTransport();if(modo===role&&ok)ok=!!(await prevLoad());break;case 'vHistView':ok=await lerHistoricoV();break;case 'patView':ok=adminV()?await importarAutomatico():await lerPatConsulta();break;case 'fotoView':{const d=await fotoDB;const a=await new Promise((resolve,reject)=>{const r=d.transaction('galeria').objectStore('galeria').get('lista');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});if(modo===role){if(Array.isArray(a))fotos=a;fotoRender();ok=true;}break;}}}catch(e){reportQuota(e);console.error(e);}finally{atualizacaoBusy=false;btn.disabled=false;btn.textContent='ATUALIZAR ESTA ABA';if(modo===role){const text=ok?'Atualizado às '+hourV()+' • '+(aba==='fotoView'?'galeria local':'Firebase'):'Não foi possível atualizar — dados locais mantidos';atualizacoesPorAba.set(key,text);if(ok){abasConsultadas.add(key);if(aba!=='fotoView')quotaRetryAt=0;}mostrarAtualizacao();}}}
+function atualizarAbaAtual(){if(ciclo3hBusy)return;return atualizarAba(abaAtual());}
+async function atualizarAba(aba,automatica=false){if(!permitido()||atualizacaoBusy)return false;const key=chaveAba(aba),role=modo;if(!aba)return;if((aba==='movView'&&role==='transportadora')||(['vazioView','vHistView'].includes(aba)&&!queueAllowedV())||(aba==='patView'&&!podeConsultarPat())||(aba==='fotoView'&&!adminV()))return;atualizacaoBusy=true;const btn=$('atualizarAba');btn.disabled=true;btn.textContent='ATUALIZANDO...';$('atualizacaoStatus').textContent=automatica?'Atualização automática — consultando dados...':'Consultando somente esta aba...';let ok=false;try{switch(aba){case 'movView':ok=await carregar();break;case 'vazioView':if(readQueueV().some(q=>!q.manualOnly)&&adminV())await syncQueueV(true);ok=adminV()?await vsync():await lerVTransport();if(modo===role&&ok)ok=!!(await prevLoad());break;case 'vHistView':ok=await lerHistoricoV();break;case 'patView':ok=adminV()?await importarAutomatico():await lerPatConsulta();break;case 'fotoView':{const d=await fotoDB;const a=await new Promise((resolve,reject)=>{const r=d.transaction('galeria').objectStore('galeria').get('lista');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});if(modo===role){if(Array.isArray(a))fotos=a;fotoRender();ok=true;}break;}}}catch(e){reportQuota(e);console.error(e);}finally{atualizacaoBusy=false;btn.disabled=false;btn.textContent='ATUALIZAR ESTA ABA';if(modo===role){const text=ok?'Atualizado às '+hourV()+' • '+(aba==='fotoView'?'galeria local':'Firebase'):'Não foi possível atualizar — dados locais mantidos';atualizacoesPorAba.set(key,text);if(ok){abasConsultadas.add(key);if(aba!=='fotoView')quotaRetryAt=0;}mostrarAtualizacao();}}return !!ok&&modo===role;}
 $('atualizarAba').onclick=atualizarAbaAtual;
+
+// O relógio abaixo é LOCAL: nenhuma leitura do Firebase a cada verificação.
+// Cada janela de 3 horas é processada no máximo uma vez por sessão ativa.
+let ultimaJanela3h='',ciclo3hBusy=false,sessao3h=0;
+function janela3h(){return todayV()+'-'+Math.floor(Number(hourV().slice(0,2))/3);}
+function iniciarAtualizacao3h(){sessao3h++;ultimaJanela3h=janela3h();}
+function abasAuto3h(role){switch(role){case 'admin':return ['movView','patView','vazioView','vHistView','fotoView'];case 'consulta':return ['movView','patView'];case 'transportadora':return ['vazioView','vHistView'];case 'temporario':return ['movView'];default:return [];}}
+function ocupadaAuto3h(){return atualizacaoBusy||carregando||busy||pbusy||autoImportBusy||saidaSyncBusy||queueBusy||transportBusy||prevBusy||baixaPBusy||baixaVBusy||!!editId||!!pe||!!ve||!!prevEdit||!!document.querySelector('dialog[open]');}
+async function verificarAtualizacao3h(){
+ if(!permitido()||document.hidden||!navigator.onLine||ciclo3hBusy||ocupadaAuto3h()||Date.now()<quotaRetryAt)return;
+ const janela=janela3h(),role=modo,session=sessao3h;
+ if(janela===ultimaJanela3h)return;
+ ultimaJanela3h=janela;ciclo3hBusy=true;
+ const ativa=abaAtual(),permitidas=abasAuto3h(role);
+ // Prioriza a aba aberta. Vazios já consulta a coleção inteira de saídas;
+ // quando a leitura é bem-sucedida, não repete a consulta do histórico.
+ const ordem=[...new Set([ativa==='vHistView'?'vazioView':ativa,...permitidas])].filter(a=>permitidas.includes(a));
+ let vaziosOK=false;
+ try{
+  for(const aba of ordem){
+   if(!permitido()||modo!==role||sessao3h!==session||Date.now()<quotaRetryAt||ocupadaAuto3h())break;
+   if((aba==='vazioView'||aba==='vHistView')&&!$('vmonth').value)$('vmonth').value=todayV().slice(0,7);
+   if(aba==='vHistView'&&vaziosOK){renderVHist();const k=chaveAba(aba);abasConsultadas.add(k);atualizacoesPorAba.set(k,'Atualizado às '+hourV()+' • Firebase');continue;}
+   const ok=await atualizarAba(aba,true);
+   if(aba==='vazioView')vaziosOK=ok;
+  }
+ }catch(e){reportQuota(e);console.error(e);}finally{ciclo3hBusy=false;if(permitido()&&modo===role&&sessao3h===session)mostrarAtualizacao();}
+}
+// Apenas o relógio é verificado; o banco só é consultado ao mudar a janela.
+setInterval(verificarAtualizacao3h,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)verificarAtualizacao3h();});
+window.addEventListener('online',verificarAtualizacao3h);
 
 if(permitido())abrir();else sair();
 </script></body></html>
