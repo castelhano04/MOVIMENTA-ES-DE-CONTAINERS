@@ -635,20 +635,86 @@ async function importarIngresso07(){
  return true;
 }
 
+
+// NFs conferidas em 08/12: alteração restrita a mercadoria, caixas e referências.
+const nfs08dez={"ONEU1503752":["2610059","PANO ALTA PERFORMANCE / PANO NÃO TECIDO MULTIUSO",3500,3],"BEAU5412163":["2610062","ROUPÃO MICROFIBRA FEMININO / MASCULINO",1360,5],"BMOU4931826":["2610063","MINI VARAL OVAL / REDONDO / PRENDEDORES",3001,4],"UASU1069459":["2610034","CAPACHO KRAFT",710,1],"HAMU1503853":["2609059","PROTETOR DE COLCHÃO BAMBOO / MATELADO / PROTETOR DE TRAVESSEIRO",1307,11],"FANU3728681":["2610056","KIT BOWLS 3 PCS AÇO INOX",1534,1],"BEAU4719617":["2610068","ESPONJA INOX / MÁGICA / POLIÉSTER",5000,4],"HAMU5189606":["2611008","ESCOVA SANITÁRIA AÇO INOX",1775,1],"UETU9439779":["2610035","MOP SPRAY / REFIL MOP GIRATÓRIO / REFIL MOP LAVA E SECA",3203,4]};
+
+let nfs08Concluidas=false;
+async function atualizarNfsDia08(){
+ if(!adminV())return false;
+ if(nfs08Concluidas)return true;
+ const marker=doc(db,PC+'_imports','nfs_20261208_lote9_v1');
+ const m=await getDocFromServer(marker);
+ const codes=Object.keys(nfs08dez),done=new Set(m.exists()?(m.data().concluidos||[]):[]);
+ const pending=codes.filter(c=>!done.has(c));
+ if(!pending.length){nfs08Concluidas=true;return true;}
+ if(!adminV())return false;
+ const variants=variantesMov(pending),vCandidates=[];
+ for(let i=0;i<variants.length;i+=30){
+  const snap=await getDocsFromServer(query(collection(db,VC),where('container','in',variants.slice(i,i+30))));
+  for(const d of snap.docs)vCandidates.push({...d.data(),id:d.id});
+ }
+ const same=(x,c,r)=>codigoSaidaV(x.container)===c&&projetoDemGerente(x)===r[0]&&String(x.data||'')>='2026-12-01'&&String(x.data||'')<='2026-12-08';
+ const pairs=[];
+ for(const c of pending){
+  const r=nfs08dez[c],pList=pd.filter(x=>same(x,c,r));
+  if(pList.length>1)continue; // Não escolher silenciosamente entre ciclos ambíguos.
+  const p=pList[0];
+  const vv=vCandidates.filter(x=>same(x,c,r));
+  const vList=p?(p.descarga?(vv.some(x=>x.id==='pat_'+p.id)?vv.filter(x=>x.id==='pat_'+p.id):vv.filter(x=>x.data===p.data)):[]):vv;
+  if(vList.length>1)continue;
+  const v=vList[0];
+  if(!p&&!v)continue;
+  if(vp.some(q=>q.id===v?.id||codigoSaidaV(q.item?.container)===c))continue;
+  pairs.push({c,r,p,v});
+ }
+ if(!adminV())return false;
+ const result=await runTransaction(db,async tx=>{
+  const mark=await tx.get(marker);
+  const completed=new Set(mark.exists()?(mark.data().concluidos||[]):[]);
+  const changes=[];
+  // Todas as leituras precedem as gravações da transação.
+  for(const {c,r,p,v} of pairs){
+   if(completed.has(c))continue;
+   const refs=[...(p?[{ref:doc(db,PC,p.id),old:p,type:'p'}]:[]),...(v?[{ref:doc(db,VC,v.id),old:v,type:'v'}]:[])];
+   const snaps=await Promise.all(refs.map(z=>tx.get(z.ref)));
+   if(snaps.some((snap,i)=>!snap.exists()||!same(snap.data(),c,r)||snap.data().data!==refs[i].old.data))continue;
+   const patch={descricao:r[1],cxs:r[2],refs:r[3],nf:''};
+   for(let i=0;i<refs.length;i++)changes.push({...refs[i],patch,latest:snaps[i].data()});
+   completed.add(c);
+  }
+  if(!adminV())throw Error('Acesso encerrado.');
+  for(const x of changes)tx.update(x.ref,x.patch);
+  if(changes.length)tx.set(marker,{data:new Date().toISOString(),total:codes.length,concluidos:[...completed],pendentes:codes.filter(c=>!completed.has(c))});
+  return {changes,completed:[...completed]};
+ });
+ if(!adminV())return false;
+ const pm=new Map(result.changes.filter(x=>x.type==='p').map(x=>[x.old.id,x.patch]));
+ const vm=new Map(result.changes.filter(x=>x.type==='v').map(x=>[x.old.id,x.patch]));
+ pd=pd.map(x=>pm.has(x.id)?{...x,...pm.get(x.id)}:x);
+ vd=vd.map(x=>vm.has(x.id)?{...x,...vm.get(x.id)}:x);
+ pstore();vstore();prender();vrender();
+ const missing=codes.filter(c=>!result.completed.includes(c));
+ nfs08Concluidas=!missing.length;
+ $('pinfo').textContent='NFs de 08/12: '+(codes.length-missing.length)+' de '+codes.length+' atualizadas.'+(missing.length?' Pendentes de conferência: '+missing.join(', ')+'. Atualize esta aba novamente após sincronizar os registros.':'');
+ return nfs08Concluidas;
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
  if(!await psync()||!adminV())return false;
  // O novo lote não depende do sucesso das migrações de NFs anteriores.
  if(!await importarIngresso07())return false;
- if(migracoesConcluidas)return true;
+ const nfs08OK=await atualizarNfsDia08();
+ if(migracoesConcluidas)return nfs08OK;
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
- if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return await importarIngresso07();}
+ if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;}
  // Somente migrações ainda pendentes podem consultar os outros registros.
  if(!await vsync(false)||!adminV())return false;
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocFromServer(marker);
- if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return await importarIngresso07();}
+ if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;}
  const baixas=await consultasMovContainer(loteFotos.map(x=>x.container));dados=unico([...dados,...baixas]);salvarLocal();
  let n=0;
  for(const r of loteFotos){
@@ -659,7 +725,7 @@ async function importarAutomatico(){
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
  await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;
- $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;return await importarIngresso07();
+ $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;
  }catch(e){console.error(e);reportQuota(e);$('pinfo').textContent='Cadastro automático pendente. Clique em ATUALIZAR ESTA ABA.';return false;}
  finally{autoImportBusy=false;prender();}
 }
