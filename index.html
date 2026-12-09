@@ -799,6 +799,60 @@ async function atualizarNfsDia09(){
  return nfs09Concluidas;
 }
 
+// Programação de descarga revisada em 09/12/2026. Não altera demurrage, NF ou status.
+const programacao09dez=Object.freeze({"HAMU3191970":["2609080","2026-12-08"],"TXGU7086832":["2609080","2026-12-08"],"UETU9273712":["2609080","2026-12-08"],"UETU9371597":["2610005","2026-12-08"],"UETU9383936":["2610005","2026-12-08"],"UETU9385651":["2610005","2026-12-08"],"TIIU8364615":["2610044","2026-12-08"],"HLXU8580205":["2610044","2026-12-08"],"FANU3700431":["2610044","2026-12-08"],"HAMU3052255":["2610044","2026-12-08"],"FANU3766296":["2610044","2026-12-08"],"FANU1141289":["2610044","2026-12-08"],"BMOU4933541":["2609022","2026-12-09"],"SEGU4101446":["2609022","2026-12-09"],"TCLU6581620":["2609022","2026-12-09"],"FANU3728681":["2610056","2026-12-09"],"BEAU4719617":["2610068","2026-12-09"],"MRKU3883480":["2610043","2026-12-10"],"HAMU4050581":["2611006","2026-12-10"],"HAMU4417194":["2611006","2026-12-10"],"HAMU1503853":["2609059","2026-12-10"],"HAMU4073416":["2610048","2026-12-10"],"HAMU2000107":["2610040","2026-12-11"],"HAMU3532980":["2610007","2026-12-11"],"BSIU8222547":["2610041","2026-12-11"],"HAMU2862138":["2610041","2026-12-11"],"HLBU1566044":["2610042","2026-12-11"],"ONEU1503752":["2610059","2026-12-11"],"HAMU1626307":["2609075","2026-12-17"],"HLXU8372644":["2609075","2026-12-17"],"UASU1069459":["2610034","2026-12-17"],"UETU9439779":["2610035","2026-12-17"],"BEAU5412163":["2610062","2026-12-17"],"HAMU4767989":["2610048","2026-12-17"],"HLBU1960314":["2609062","2026-12-18"],"GCXU5968517":["2609062","2026-12-18"],"HAMU5189606":["2611008","2026-12-18"],"HAMU3182080":["2610042","2026-12-18"],"HAMU3538165":["2610042","2026-12-18"],"BEAU4171610":["2610042","2026-12-18"],"HAMU3119410":["2610042","2026-12-18"]});
+let programacao09Concluida=false;
+async function atualizarProgramacao09(){
+ if(!adminV())return false;
+ if(programacao09Concluida)return true;
+ const marker=doc(db,PC+'_imports','programacao_descarga_20261209_v1');
+ const mark=await getDocFromServer(marker),codes=Object.keys(programacao09dez);
+ const done=new Set(mark.exists()?(mark.data().concluidos||[]):[]);
+ const pending=codes.filter(c=>!done.has(c));
+ if(!pending.length){programacao09Concluida=true;return true;}
+ const matches=(x,c,p)=>codigoSaidaV(x.container)===c&&projetoDemGerente(x)===p&&String(x.data||'')>='2026-11-01'&&String(x.data||'')<='2026-12-09';
+ const candidates=[];
+ for(const c of pending){
+  const [p,day]=programacao09dez[c];
+  const rows=pd.filter(x=>matches(x,c,p));
+  if(rows.length!==1||pp.some(q=>codigoSaidaV(q.container||q.item?.container)===c||q.id===rows[0].id))continue;
+  candidates.push({c,p,day,old:rows[0],ref:doc(db,PC,rows[0].id)});
+ }
+ if(!adminV())return false;
+ const result=await runTransaction(db,async tx=>{
+  const m=await tx.get(marker),completed=new Set(m.exists()?(m.data().concluidos||[]):[]);
+  const current=candidates.filter(x=>!completed.has(x.c));
+  const snaps=await Promise.all(current.map(x=>tx.get(x.ref)));
+  const changed=[];
+  let preserved=0;
+  for(let i=0;i<current.length;i++){
+   const x=current[i],snap=snaps[i];
+   if(!snap.exists())continue;
+   const a=snap.data();
+   if(!matches(a,x.c,x.p)||a.data!==x.old.data)continue;
+   // Descargas concluídas não são alteradas, nem são recriados registros ausentes.
+   if(a.descarga){completed.add(x.c);preserved++;continue;}
+   // Evita sobrescrever alterações feitas por outro usuário durante a atualização.
+   if(String(a.programada||'')!==String(x.old.programada||'')&&a.programada!==x.day)continue;
+   if(a.programada!==x.day)changed.push({id:x.old.id,ref:x.ref,programada:x.day});
+   completed.add(x.c);
+  }
+  if(!adminV())throw Error('Acesso encerrado.');
+  for(const x of changed)tx.update(x.ref,{programada:x.programada});
+  if(completed.size!==(m.exists()?(m.data().concluidos||[]).length:0))tx.set(marker,{data:new Date().toISOString(),total:codes.length,concluidos:[...completed]});
+  return {changed,completed:[...completed],preserved};
+ });
+ if(!adminV())return false;
+ const patches=new Map(result.changed.map(x=>[x.id,x.programada]));
+ pd=pd.map(x=>patches.has(x.id)?{...x,programada:patches.get(x.id)}:x);
+ if(patches.size)pstore();
+ programacao09Concluida=codes.every(c=>result.completed.includes(c));
+ const missing=codes.filter(c=>!result.completed.includes(c));
+ const info='Programação 09/12: '+patches.size+' data(s) atualizada(s); '+result.preserved+' descarregado(s) preservado(s).'+(missing.length?' Sem vínculo único: '+missing.join(', ')+'.':'');
+ $('pinfo').textContent=[$('pinfo').textContent,info].filter(Boolean).join(' | ');
+ prender();return programacao09Concluida;
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
@@ -807,14 +861,14 @@ async function importarAutomatico(){
  if(!await importarIngresso07())return false;
  const nfs08OK=await atualizarNfsDia08();
   const nfs09OK=await atualizarNfsDia09();
- if(migracoesConcluidas)return nfs08OK&&nfs09OK;
+ if(migracoesConcluidas){const progOK=await atualizarProgramacao09();return nfs08OK&&nfs09OK&&progOK;}
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
- if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;}
+ if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  // Somente migrações ainda pendentes podem consultar os outros registros.
  if(!await vsync(false)||!adminV())return false;
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocFromServer(marker);
- if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;}
+ if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  const baixas=await consultasMovContainer(loteFotos.map(x=>x.container));dados=unico([...dados,...baixas]);salvarLocal();
  let n=0;
  for(const r of loteFotos){
@@ -825,7 +879,7 @@ async function importarAutomatico(){
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
  await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;
- $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;
+ $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return ingressoOK&&nfs08OK&&nfs09OK&&progOK;
  }catch(e){console.error(e);reportQuota(e);$('pinfo').textContent='Cadastro automático pendente. Clique em ATUALIZAR ESTA ABA.';return false;}
  finally{autoImportBusy=false;prender();}
 }
