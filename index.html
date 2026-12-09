@@ -726,6 +726,79 @@ async function atualizarNfsDia08(){
  return nfs08Concluidas;
 }
 
+
+// Lote 09/12/2026 — NFs e dois novos ingressos do projeto 2609062.
+const nfs09dez={"HLBU1960314":["2609062","TOALHA SAMBA 2025 BANHO / ROSTO",919,2],"GCXU5968517":["2609062","TOALHA SAMBA 2025 BANHO",956,1],"HLXU8372644":["2609075","TOALHA SAMBA 2025 BANHO / ROSTO",958,2],"HAMU1626307":["2609075","TOALHA SAMBA 2025 BANHO / ROSTO",937,2],"HAMU4050581":["2611006","MOP GIRATÓRIO DUO",375,1],"HAMU4417194":["2611006","MOP GIRATÓRIO DUO",375,1],"HAMU4073416":["2610048","TAPETE CRYSTAL VELVET",1067,2],"HAMU4767989":["2610048","TAPETE CRYSTAL VELVET",760,2],"HAMU3182080":["2610042","CABIDE AVELUDADO KIT 10 / 3 PCS",1877,3],"HAMU3538165":["2610042","CABIDE AVELUDADO KIT 10 PCS PRETO",1875,1],"HLBU1566044":["2610042","CABIDE AVELUDADO KIT 10 PCS BEGE",1875,1],"BEAU4171610":["2610042","CABIDE AVELUDADO KIT 10 / 25 PCS",1685,2],"HAMU3119410":["2610042","CABIDE AVELUDADO KIT 25 PCS PRETO",1440,1]};
+let nfs09Concluidas=false;
+async function atualizarNfsDia09(){
+ if(!adminV())return false;
+ if(nfs09Concluidas)return true;
+ const marker=doc(db,PC+'_imports','nfs_20261209_lote13_v1');
+ const m=await getDocFromServer(marker);
+ const codes=Object.keys(nfs09dez),done=new Set(m.exists()?(m.data().concluidos||[]):[]);
+ const pending=codes.filter(c=>!done.has(c));
+ if(!pending.length){nfs09Concluidas=true;return true;}
+ if(!adminV())return false;
+ const variants=variantesMov(pending),vCandidates=[];
+ for(let i=0;i<variants.length;i+=30){
+  const snap=await getDocsFromServer(query(collection(db,VC),where('container','in',variants.slice(i,i+30))));
+  for(const d of snap.docs)vCandidates.push({...d.data(),id:d.id});
+ }
+ const same=(x,c,r)=>codigoSaidaV(x.container)===c&&projetoDemGerente(x)===r[0]&&String(x.data||'')>='2026-12-01'&&String(x.data||'')<='2026-12-09';
+ const pairs=[],creates=[];
+ for(const c of pending){
+  const r=nfs09dez[c],novo=r[0]==='2609062';
+  const allP=pd.filter(x=>codigoSaidaV(x.container)===c),allV=vCandidates.filter(x=>codigoSaidaV(x.container)===c);
+  const pList=allP.filter(x=>same(x,c,r));
+  if(pList.length>1||pp.some(q=>codigoSaidaV(q.container||q.item?.container)===c||allP.some(x=>x.id===q.id))||vp.some(q=>codigoSaidaV(q.item?.container)===c||allV.some(x=>x.id===q.id)))continue;
+  const p=pList[0],vv=allV.filter(x=>same(x,c,r));
+  const vList=p?(p.descarga?(vv.some(x=>x.id==='pat_'+p.id)?vv.filter(x=>x.id==='pat_'+p.id):vv.filter(x=>x.data===p.data)):[]):vv;
+  if(vList.length>1)continue;
+  const v=vList[0];
+  if(p||v){pairs.push({c,r,p,v});continue;}
+  // Não recriar um container já presente em outro registro ou ciclo ambíguo.
+  if(novo&&!allP.length&&!allV.length)creates.push({c,r});
+ }
+ const movs=creates.length?await consultasMovContainer(creates.map(x=>x.c)):[];
+ const items=creates.map(({c,r})=>{
+  const d=primeiraBaixa(movs.filter(m=>m.data>='2026-12-08'&&m.data<='2026-12-09').map(m=>({...m,container:codigoSaidaV(m.container)})),c);
+  return {...Object.fromEntries(pkeys.map(k=>[k,''])),id:'ingresso_20261208_'+c,container:c,projeto:r[0],descricao:r[1],cxs:r[2],refs:r[3],nf:'',limite:'2026-12-18',data:d?.data||'2026-12-01',hora:d?.hora||'08:00',local:d?.local||'ITJ',prior:false};
+ });
+ if(!adminV())return false;
+ const result=await runTransaction(db,async tx=>{
+  const mark=await tx.get(marker),completed=new Set(mark.exists()?(mark.data().concluidos||[]):[]),changes=[],added=[];
+  for(const {c,r,p,v} of pairs){
+   if(completed.has(c))continue;
+   const refs=[...(p?[{ref:doc(db,PC,p.id),old:p,type:'p'}]:[]),...(v?[{ref:doc(db,VC,v.id),old:v,type:'v'}]:[])];
+   const snaps=await Promise.all(refs.map(z=>tx.get(z.ref)));
+   if(snaps.some((snap,i)=>!snap.exists()||!same(snap.data(),c,r)||snap.data().data!==refs[i].old.data||snap.data().descarga!==refs[i].old.descarga))continue;
+   const patch={descricao:r[1],cxs:r[2],refs:r[3],nf:'',...(r[0]==='2609062'?{limite:'2026-12-18'}:{})};
+   for(let i=0;i<refs.length;i++)changes.push({...refs[i],patch});
+   completed.add(c);
+  }
+  for(const x of items){
+   if(completed.has(x.container))continue;
+   const ref=doc(db,PC,x.id),snap=await tx.get(ref);
+   if(snap.exists())continue;
+   added.push({ref,item:x});completed.add(x.container);
+  }
+  if(!adminV())throw Error('Acesso encerrado.');
+  for(const x of changes)tx.update(x.ref,x.patch);
+  for(const x of added)tx.set(x.ref,x.item);
+  if(changes.length||added.length)tx.set(marker,{data:new Date().toISOString(),total:codes.length,concluidos:[...completed],pendentes:codes.filter(c=>!completed.has(c))});
+  return {changes,added,completed:[...completed]};
+ });
+ if(!adminV())return false;
+ const pm=new Map(result.changes.filter(x=>x.type==='p').map(x=>[x.old.id,x.patch])),vm=new Map(result.changes.filter(x=>x.type==='v').map(x=>[x.old.id,x.patch]));
+ pd=pd.map(x=>pm.has(x.id)?{...x,...pm.get(x.id)}:x);
+ pd.push(...result.added.map(x=>x.item).filter(x=>!pd.some(y=>y.id===x.id)));
+ vd=vd.map(x=>vm.has(x.id)?{...x,...vm.get(x.id)}:x);
+ pstore();vstore();prender();vrender();
+ const missing=codes.filter(c=>!result.completed.includes(c));nfs09Concluidas=!missing.length;
+ $('pinfo').textContent='NFs de 09/12: '+(codes.length-missing.length)+' de '+codes.length+' atualizadas; '+result.added.length+' novos containers neste ciclo.'+(missing.length?' Pendentes de conferência: '+missing.join(', ')+'. Atualize esta aba novamente.':'');
+ return nfs09Concluidas;
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
@@ -733,14 +806,15 @@ async function importarAutomatico(){
  // O novo lote não depende do sucesso das migrações de NFs anteriores.
  if(!await importarIngresso07())return false;
  const nfs08OK=await atualizarNfsDia08();
- if(migracoesConcluidas)return nfs08OK;
+  const nfs09OK=await atualizarNfsDia09();
+ if(migracoesConcluidas)return nfs08OK&&nfs09OK;
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
- if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;}
+ if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;}
  // Somente migrações ainda pendentes podem consultar os outros registros.
  if(!await vsync(false)||!adminV())return false;
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocFromServer(marker);
- if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;}
+ if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;}
  const baixas=await consultasMovContainer(loteFotos.map(x=>x.container));dados=unico([...dados,...baixas]);salvarLocal();
  let n=0;
  for(const r of loteFotos){
@@ -751,7 +825,7 @@ async function importarAutomatico(){
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
  await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;
- $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK;
+ $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;return (await importarIngresso07())&&nfs08OK&&nfs09OK;
  }catch(e){console.error(e);reportQuota(e);$('pinfo').textContent='Cadastro automático pendente. Clique em ATUALIZAR ESTA ABA.';return false;}
  finally{autoImportBusy=false;prender();}
 }
