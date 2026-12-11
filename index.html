@@ -354,6 +354,16 @@ const AMP_FONTE=[["2026-11-01","07:30","TRHU8571957","SAÍDA","IVAIR","CAMESA"],
 let ampFechamento=null,ampLeitura='aguardando',ampOriginal=false,ampBusy=false;
 try{const a=JSON.parse(localStorage.getItem(AMP_CACHE)||'null');if(ampValido(a))ampFechamento=a;}catch(e){console.warn('Cache AMP inválido',e);}
 function ampValido(a){return !!a&&a.tipo==='FECHAMENTO_AMP'&&a.mes===AMP_MES&&Array.isArray(a.rows)&&a.rows.length===AMP_FONTE.length&&a.rows.every((r,i)=>r.id==='amp-nov26-'+String(i+1).padStart(3,'0')&&['data','hora','container','atividade','operador','cliente'].every((k,j)=>r[k]===AMP_FONTE[i][j]));}
+// Cadastro confirmado pelo ADMIN para o fechamento oficial de novembro/2026.
+function ampLocalSemIdentificacao(v){const n=String(v??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();return ['', 'NAO INFORMADO', 'NAO IDENTIFICADO', 'SEM IDENTIFICACAO', '-'].includes(n);}
+function ampCadastroNovembro(r){return {...r,solicitante:'ADAO',local:ampLocalSemIdentificacao(r.local)?'ITJ':r.local};}
+function ampCadastroPendente(a){return !!a&&a.rows.some(r=>r.solicitante!=='ADAO'||ampLocalSemIdentificacao(r.local));}
+async function ampAtualizarCadastroNovembro(a,role){
+ if(!ampValido(a)||!ampCadastroPendente(a)||role!=='admin'||modo!==role)return a;
+ const ref=doc(db,COLECAO,AMP_DOC);
+ await runTransaction(db,async tx=>{const snap=await tx.get(ref);if(modo!==role||!adminV())throw Error('Sessão encerrada.');if(!snap.exists()||!ampValido(snap.data()))throw Error('Fechamento AMP indisponível ou incompatível.');const atual=snap.data();if(ampCadastroPendente(atual))tx.update(ref,{rows:atual.rows.map(ampCadastroNovembro)});});
+ const verify=await getDocFromServer(ref);if(!verify.exists()||!ampValido(verify.data())||ampCadastroPendente(verify.data()))throw Error('Cadastro de novembro não confirmado no Firebase.');return verify.data();
+}
 function ampNorm(c){return String(c||'').trim().toUpperCase().replace(/[\s.\-/]/g,'');}
 function ampKey(r){return r.data+'|'+ampNorm(r.container);}
 function ampKeyOficial(r){return [r.data,r.hora,ampNorm(r.container),r.atividade,r.operador].join('|');}
@@ -370,7 +380,7 @@ function ampPreparar(orig){
   // Local/solicitante não constam na AMP. Só aproveitar um valor se o par
   // for exato ou se todos os registros daquele container/data concordarem.
   const fonte=m&&ampKeyOficial(m)===ampKeyOficial(r)?[m]:grupo;
-  const local=ampConsenso(fonte,'local');r.local=['ITJ','SP'].includes(local)?local:'NÃO INFORMADO';r.solicitante=ampConsenso(fonte,'solicitante')||'NÃO INFORMADO';
+  const local=ampConsenso(fonte,'local');r.local=['ITJ','SP'].includes(local)?local:'ITJ';r.solicitante='ADAO';
  }
  return {rows,iguais,pareados,incluir:rows.length-pareados,corrigir:pareados-iguais,excedentes:orig.length-pareados,originais:orig.length};
 }
@@ -379,7 +389,7 @@ function ampOficialVisivel(){return ampBloqueado()&&!ampOriginal;}
 function ampMovRelatorio(){return ampOficialVisivel()?ampFechamento.rows:dados;}
 function ampCacheSalvar(a){ampFechamento=a;try{if(a)localStorage.setItem(AMP_CACHE,JSON.stringify(a));else localStorage.removeItem(AMP_CACHE);}catch(e){console.warn('Não foi possível salvar cache do fechamento AMP.',e);}}
 async function ampLer(role){
- try{const snap=await getDocFromServer(doc(db,COLECAO,AMP_DOC));if(modo!==role)return false;const a=snap.exists()?snap.data():null;if(a&&!ampValido(a))throw Error('Fechamento AMP incompatível.');ampCacheSalvar(a);ampLeitura='ok';if(!a)ampOriginal=false;return true;}
+ try{const snap=await getDocFromServer(doc(db,COLECAO,AMP_DOC));if(modo!==role)return false;let a=snap.exists()?snap.data():null;if(a&&!ampValido(a))throw Error('Fechamento AMP incompatível.');if(a&&role==='admin'&&ampCadastroPendente(a))a=await ampAtualizarCadastroNovembro(a,role);if(modo!==role)return false;ampCacheSalvar(a);ampLeitura='ok';if(!a)ampOriginal=false;return true;}
  catch(e){ampLeitura='erro';console.warn('Fechamento AMP: leitura não confirmada',e);reportQuota(e);return false;}
 }
 function ampAtualizarUI(){const nov=$('mes').value===AMP_MES,fechado=nov&&!!ampFechamento,oficial=fechado&&!ampOriginal;
@@ -401,11 +411,11 @@ async function ampAplicar(){
   ampAtualizarUI();status('Firebase: conferindo novembro...');
   const ref=doc(db,COLECAO,AMP_DOC),check=await getDocFromServer(ref);
   if(modo!==role)return;
-  if(check.exists()){if(!ampValido(check.data()))throw Error('Fechamento AMP incompatível.');ampCacheSalvar(check.data());ampLeitura='ok';aplicado=true;return alert('Novembro já está conciliado. Nenhum lançamento foi duplicado.');}
+  if(check.exists()){if(!ampValido(check.data()))throw Error('Fechamento AMP incompatível.');const atualizado=await ampAtualizarCadastroNovembro(check.data(),role);if(modo!==role)return;ampCacheSalvar(atualizado);ampLeitura='ok';aplicado=true;return alert('Novembro já está conciliado. Nenhum lançamento foi duplicado.');}
   const snap=await getDocsFromServer(query(collection(db,COLECAO),where('data','>=','2026-11-01'),where('data','<=','2026-11-30')));
   if(modo!==role)return;
   const orig=snap.docs.map(d=>({...d.data(),id:d.id}));const plan=ampPreparar(orig);
-  const msg=`CONCILIAÇÃO NOVEMBRO/2026\n\nFirebase original: ${orig.length} registros.\nAMP oficial: 533 registros.\n${plan.iguais} iguais, ${plan.corrigir} a corrigir, ${plan.incluir} a incluir, ${plan.excedentes} excedentes no original.\n\n247 BAIXAS, 221 SAÍDAS, 59 AJUSTES e 6 TRANS.\n\nO fechamento será salvo separadamente, sem apagar o original ou disparar baixas e saídas físicas. Local e solicitante sem confirmação ficam NÃO INFORMADO.\n\nConfirmar fechamento e baixar backup original?`;
+  const msg=`CONCILIAÇÃO NOVEMBRO/2026\n\nFirebase original: ${orig.length} registros.\nAMP oficial: 533 registros.\n${plan.iguais} iguais, ${plan.corrigir} a corrigir, ${plan.incluir} a incluir, ${plan.excedentes} excedentes no original.\n\n247 BAIXAS, 221 SAÍDAS, 59 AJUSTES e 6 TRANS.\n\nO fechamento será salvo separadamente, sem apagar o original ou disparar baixas e saídas físicas. Solicitante ADAO em todos os registros; locais não identificados ficam ITJ. Locais já identificados serão preservados.\n\nConfirmar fechamento e baixar backup original?`;
   if(!confirm(msg)){status('Conciliação cancelada');return;}
   ampBaixarOriginal(orig);if(modo!==role||pendentes.length||deletados.length)throw Error('Sessão ou pendências alteradas.');
   const item={tipo:'FECHAMENTO_AMP',mes:AMP_MES,versao:1,fonte:'CAMESA 533.xlsx',criadoEm:new Date().toISOString(),originalCount:orig.length,rows:plan.rows};
