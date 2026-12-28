@@ -528,7 +528,7 @@ $('tabMov').onclick=()=>vtab(false);$('tabVaz').onclick=()=>vtab(true);$('vsave'
 
 const PC='containers_patios_camesa_20261201',PK='patioCamesa20261201',PP=PK+'Pend';let pd=read(PK),pp=read(PP),pe=null,pbusy=false;
 const pkeys=['projeto','container','descricao','doca','cxs','refs','data','hora','descarga','programada','limite','deposito','setor','servico','valor','local'];
-function pclear(){pe=null;$('pform').reset();$('pdata').value='';$('phora').value='';$('psave').textContent='SALVAR CONTAINER';$('pinfo').textContent=''}
+function pclear(){pe=null;$('pprojeto').required=true;$('pform').reset();$('pdata').value='';$('phora').value='';$('psave').textContent='SALVAR CONTAINER';$('pinfo').textContent=''}
 function pstore(){write(PK,pd);write(PP,pp)}
 async function psync(){if(!adminV()||pbusy)return;pbusy=true;$('pstatus').textContent='Sincronizando...';const dockDirty=new Set();try{for(const x of [...pp]){const {prevDockDirty,...payload}=x;if(x.del)await deleteDoc(doc(db,PC,x.id));else await setDoc(doc(db,PC,x.id),payload);for(const code of prevDockDirty||[])dockDirty.add(code);pp=pp.filter(y=>y!==x);pstore()}const snap=await getDocsFromServer(collection(db,PC));pd=snap.docs.map(x=>({...x.data(),id:x.id}));pstore();let dockOK=true;
  // Publica apenas o status/horário da doca, sem liberar dados dos cheios à transportadora.
@@ -552,7 +552,7 @@ function pchange(x,del=false){if(!adminV()||pbusy||autoImportBusy||movSaving||mo
 function pDays(x){return x.limite?daysV(x.limite,todayV()):Infinity}
 function pPriority(x){return !x.descarga&&(!!x.prior||pDays(x)<=4)}
 let historyPat=false;
-function pAguardaBaixa(x){return !x.descarga&&(x.aguardandoBaixa===true||!x.data)}
+function pAguardaBaixa(x){return !x.descarga&&(x.aguardandoBaixa===true||(!x.data&&!x.baixaConfirmadaManual))}
 function pState(x){return x.descarga?'DESCARREGADO':pAguardaBaixa(x)?'AGUARDANDO BAIXA':x.doca?'ENCOSTADO':'PENDENTE'}
 // Ordem visual: prioridades aguardando doca, encostados, demais pendentes.
 function pOrderRank(x){return x.doca?1:pPriority(x)?0:2}
@@ -568,7 +568,7 @@ let consultaPatBusy=false;
 async function lerPatConsulta(){if(modo!=='consulta'||!permitido()||consultaPatBusy)return;consultaPatBusy=true;$('pstatus').textContent='Consultando Firebase...';try{const snap=await getDocsFromServer(collection(db,PC));if(modo!=='consulta')return false;pd=snap.docs.map(x=>({...x.data(),id:x.id}));$('pstatus').textContent='Consulta — Firebase online';return true;}catch(e){console.error(e);reportQuota(e);if(modo==='consulta')$('pstatus').textContent='Consulta — dados locais, atualização indisponível';return false;}finally{consultaPatBusy=false;if(modo==='consulta')prender()}}
 
 const podeConsultarPat=()=>adminV()||(modo==='consulta'&&permitido());
-function prender(){if(!podeConsultarPat())return;const active=pd.filter(x=>!x.descarga),hist=pd.filter(x=>x.descarga);$('pcards').replaceChildren();for(const [label,n] of (historyPat?[['Descarregados',hist.length],['Ingressados',hist.filter(isIngressado).length],['Aguardando ingresso',hist.filter(isIngressoPendente).length],['Pendência / TI',hist.filter(isIngressoTI).length],['Ingressando',hist.filter(isIngressando).length]]:[['Cheios no pátio',active.filter(x=>!pAguardaBaixa(x)).length],['Aguardando baixa',active.filter(pAguardaBaixa).length],['Prioridade',active.filter(pPriority).length],['Demurrage até 3 dias',active.filter(x=>pDays(x)<=3).length]])){const c=document.createElement('div');c.className='card';const b=document.createElement('b'),sm=document.createElement('small');b.textContent=n;sm.textContent=label;c.append(b,sm);$('pcards').append(c)}const body=$('pbody');body.replaceChildren();let group=null;const list=plist();if(historyPat){renderPatHistory(body);return;}for(const x of list){const groupKey=pOrderRank(x)+'|'+String(x.projeto);if($('psort').value==='project'&&group!==groupKey){group=groupKey;const tr=document.createElement('tr');tr.className='project';cell(tr,'Projeto: '+x.projeto).colSpan=adminV()?14:13;body.append(tr)}const tr=document.createElement('tr'),td=cell(tr,''),cb=document.createElement('input');cb.type='checkbox';cb.checked=pPriority(x);tr.className=x.doca?'dockRow':pPriority(x)?'priorityRow':'';cb.disabled=pbusy||!!x.descarga;if(adminV()){cb.onchange=()=>pchange({...x,prior:cb.checked});td.append(cb)}else{td.textContent=pPriority(x)?'SIM':'—'}if(pPriority(x)){const t=document.createElement("small");t.textContent=pDays(x)<=4?" AUTO":" MANUAL";td.append(t);td.className=pDays(x)<=1?"vcritical":"vattention"}const n=pDays(x);[x.projeto,x.container,x.descricao,x.doca,x.cxs,x.refs,pAguardaBaixa(x)?'—':(fmtData(x.data)+' '+(x.hora||'')).trim(),fmtData(x.descarga),fmtData(x.programada),fmtData(x.limite)+(n<=3&&!x.descarga?' ('+n+'d)':''),[x.local,x.deposito].filter(Boolean).join(' / '),pState(x)].forEach((v,i)=>{const c=cell(tr,v||'—');if(i===9&&!x.descarga&&n<=2)c.classList.add('demurrageUrgente');if(i===11&&pAguardaBaixa(x)){c.style.color='#9a3412';c.style.fontWeight='bold';}if(i===11&&baixaPendenteCode(x.container)){const tag=document.createElement('small');tag.style.cssText='display:block;color:#9a3412;font-weight:bold';tag.textContent='CORREÇÃO DE BAIXA PENDENTE';c.append(tag);}});if(adminV()){const ac=cell(tr,'','no-print-col');vb(ac,'Editar','edit',()=>{if(pbusy)return;pe=x.id;pkeys.forEach(k=>$('p'+k).value=x[k]||'');$('pprior').checked=!!x.prior;$('psave').textContent='SALVAR ALTERAÇÃO';window.scrollTo(0,0)});if(!x.descarga&&!pAguardaBaixa(x)){vb(ac,x.doca?'Alterar galpão':'Encostar','edit',()=>pdock(x));vb(ac,'Descarregar','edit',()=>pdesc(x));if(!x.doca)vb(ac,'Revisar baixa','edit',()=>revisarBaixaPat(x));}else if(pAguardaBaixa(x)){vb(ac,'Conferir baixa','edit',()=>revisarBaixaPat(x));}vb(ac,'Excluir','del',()=>{if(confirm('Excluir '+x.container+'?'))pchange(x,true)});}body.append(tr)}$('ptotal').textContent='TOTAL DE REGISTROS: '+list.length}
+function prender(){if(!podeConsultarPat())return;const active=pd.filter(x=>!x.descarga),hist=pd.filter(x=>x.descarga);$('pcards').replaceChildren();for(const [label,n] of (historyPat?[['Descarregados',hist.length],['Ingressados',hist.filter(isIngressado).length],['Aguardando ingresso',hist.filter(isIngressoPendente).length],['Pendência / TI',hist.filter(isIngressoTI).length],['Ingressando',hist.filter(isIngressando).length]]:[['Cheios no pátio',active.filter(x=>!pAguardaBaixa(x)).length],['Aguardando baixa',active.filter(pAguardaBaixa).length],['Prioridade',active.filter(pPriority).length],['Demurrage até 3 dias',active.filter(x=>pDays(x)<=3).length]])){const c=document.createElement('div');c.className='card';const b=document.createElement('b'),sm=document.createElement('small');b.textContent=n;sm.textContent=label;c.append(b,sm);$('pcards').append(c)}const body=$('pbody');body.replaceChildren();let group=null;const list=plist();if(historyPat){renderPatHistory(body);return;}for(const x of list){const groupKey=pOrderRank(x)+'|'+String(x.projeto);if($('psort').value==='project'&&group!==groupKey){group=groupKey;const tr=document.createElement('tr');tr.className='project';cell(tr,'Projeto: '+(x.projeto||'A CONFIRMAR')).colSpan=adminV()?14:13;body.append(tr)}const tr=document.createElement('tr'),td=cell(tr,''),cb=document.createElement('input');cb.type='checkbox';cb.checked=pPriority(x);tr.className=x.doca?'dockRow':pPriority(x)?'priorityRow':'';cb.disabled=pbusy||!!x.descarga;if(adminV()){cb.onchange=()=>pchange({...x,prior:cb.checked});td.append(cb)}else{td.textContent=pPriority(x)?'SIM':'—'}if(pPriority(x)){const t=document.createElement("small");t.textContent=pDays(x)<=4?" AUTO":" MANUAL";td.append(t);td.className=pDays(x)<=1?"vcritical":"vattention"}const n=pDays(x);[x.projeto,x.container,(x.nfPendente&&!x.nf?(x.descricao?x.descricao+' — NF PENDENTE':'NF PENDENTE'):x.descricao),x.doca,x.cxs,x.refs,pAguardaBaixa(x)?'—':(!x.data&&x.baixaConfirmadaManual?'A CONFIRMAR':(fmtData(x.data)+' '+(x.hora||'')).trim()),fmtData(x.descarga),fmtData(x.programada),fmtData(x.limite)+(n<=3&&!x.descarga?' ('+n+'d)':''),[x.local,x.deposito].filter(Boolean).join(' / '),pState(x)].forEach((v,i)=>{const c=cell(tr,v||'—');if(i===9&&!x.descarga&&n<=2)c.classList.add('demurrageUrgente');if(i===11&&pAguardaBaixa(x)){c.style.color='#9a3412';c.style.fontWeight='bold';}if(i===11&&baixaPendenteCode(x.container)){const tag=document.createElement('small');tag.style.cssText='display:block;color:#9a3412;font-weight:bold';tag.textContent='CORREÇÃO DE BAIXA PENDENTE';c.append(tag);}});if(adminV()){const ac=cell(tr,'','no-print-col');vb(ac,'Editar','edit',()=>{if(pbusy)return;pe=x.id;$('pprojeto').required=!x.nfPendente||!!x.projeto;pkeys.forEach(k=>$('p'+k).value=x[k]||'');$('pprior').checked=!!x.prior;$('psave').textContent='SALVAR ALTERAÇÃO';window.scrollTo(0,0)});if(!x.descarga&&!pAguardaBaixa(x)){vb(ac,x.doca?'Alterar galpão':'Encostar','edit',()=>pdock(x));vb(ac,'Descarregar','edit',()=>pdesc(x));if(!x.doca)vb(ac,'Revisar baixa','edit',()=>revisarBaixaPat(x));}else if(pAguardaBaixa(x)){vb(ac,'Conferir baixa','edit',()=>revisarBaixaPat(x));}vb(ac,'Excluir','del',()=>{if(confirm('Excluir '+x.container+'?'))pchange(x,true)});}body.append(tr)}$('ptotal').textContent='TOTAL DE REGISTROS: '+list.length}
 const patHead=$('pbody').parentElement.querySelector('thead').innerHTML;
 function isIngressado(x){return x.ingressado===true;}
 function isIngressoTI(x){return !isIngressado(x)&&!!String(x.ingressoPendencia||'').trim();}
@@ -650,8 +650,8 @@ $('ingPendForm').onsubmit=async e=>{e.preventDefault();const motivo=$('ingPendMo
 $('pingressoFilter').onchange=prender;
 $('phistory').onclick=()=>{historyPat=!historyPat;const table=$('pbody').parentElement;table.classList.toggle('historyMode',historyPat);table.querySelector('thead').innerHTML=patHead;table.parentElement.querySelector('.title-table').textContent=historyPat?'HISTÓRICO DE DESCARREGADOS':'CONTAINERS BAIXADOS NO PÁTIO';$('phistory').textContent=historyPat?'VOLTAR AO PÁTIO':'HISTÓRICO DE DESCARREGADOS';for(const k of ['pf','pdem','psort','pdockfilter'])$(k).hidden=historyPat;$('pingressoFilter').hidden=!historyPat;$('pDescLegend').textContent=historyPat?'DESCARGA REALIZADA':'DESCARGA PROGRAMADA';prender()};
 function pdock(x){if(!adminV()||pbusy||autoImportBusy||movSaving||movSyncBusy||pAguardaBaixa(x))return;if(bloquearPatBaixaPendente(x.container))return;const g=prompt('Galpão: G02 ou G04. Digite 0 para marcar como não encostado.',x.doca||'G02');if(g===null)return;const v=g.trim().toUpperCase();if(!['G02','G04','0'].includes(v))return alert('Informe G02, G04 ou 0.');pchange({...x,doca:v==='0'?'':v})}
-async function pdesc(x){if(!adminV()||pbusy||busy||movSaving||movSyncBusy||pAguardaBaixa(x))return;if(bloquearPatBaixaPendente(x.container))return;if(autoImportBusy)return;const local=x.local||'ITJ';if(!x.local&&!confirm('Local não informado. Confirmar ITJ para transferência aos vazios?'))return;const date=prompt('Data da descarga (AAAA-MM-DD)',todayV());if(!date)return;if(!validDateV(date)||date<x.data||date>todayV())return alert('Data inválida.');if(!confirm('Transferir '+x.container+' para containers vazios?'))return;await vsync();if(!adminV())return;if(vd.some(y=>!y.saida&&vnorm(y.container)===x.container))return alert('Container já consta nos vazios.');const item={id:'pat_'+x.id,container:x.container,projeto:x.projeto,descricao:x.descricao,local,data:x.data,hora:x.hora,limite:x.limite||'',agenda:'',agHora:'',terminal:'',obs:'Projeto '+x.projeto+' / '+x.descricao,descarga:date};vchange(item);pchange({...x,local,docaDescarga:x.doca||'',doca:'',descarga:date})}
-$('pform').onsubmit=e=>{e.preventDefault();if(!adminV()||pbusy)return;if(!pe){preencherBaixaPat();if(!/^[A-Z]{4}\d{7}$/.test(vnorm($('pcontainer').value)))return alert('Informe o número completo do container.');if(baixaPBusy||baixaEmCurso.has(vnorm($('pcontainer').value)))return alert('Aguarde a consulta da baixa deste container.');if(!baixaConsultada.has(vnorm($('pcontainer').value)))return alert('Não foi possível confirmar a baixa no Firebase. Clique novamente no campo Container para consultar.');}const x=Object.fromEntries(pkeys.map(k=>[k,$('p'+k).value.trim()]));x.container=vnorm(x.container);x.descricao=x.descricao.toUpperCase();if(!x.container||!x.projeto)return alert('Preencha os campos obrigatórios.');if(pd.some(y=>y.id!==pe&&!y.descarga&&y.container===x.container))return alert('Container já cadastrado no pátio.');if(x.descarga&&x.descarga<x.data)return alert('Descarga anterior à baixa.');const old=pd.find(y=>y.id===pe);if(x.descarga&&!old?.descarga){return alert('Salve sem data de descarga e use o botão Descarregar para transferir aos vazios.')}const d=pe?null:baixaParaNovoPat(x.container);if((!x.data||old?.aguardandoBaixa===true)&&x.doca)return alert('Registre a baixa antes de encostar.');pchange({...old,...x,id:pe||crypto.randomUUID(),prior:$('pprior').checked,...(!pe?{aguardandoBaixa:!d,movBaixaId:d?String(d.id):'',baixaDesde:todayV()}:{} )});pclear()};
+async function pdesc(x){if(!adminV()||pbusy||busy||movSaving||movSyncBusy||pAguardaBaixa(x))return;if(bloquearPatBaixaPendente(x.container))return;if(autoImportBusy)return;if(!x.data&&x.baixaConfirmadaManual)return alert('Baixa informada, mas a data ainda não consta nas Movimentações. Confirme a baixa antes de transferir aos vazios.');const local=x.local||'ITJ';if(!x.local&&!confirm('Local não informado. Confirmar ITJ para transferência aos vazios?'))return;const date=prompt('Data da descarga (AAAA-MM-DD)',todayV());if(!date)return;if(!validDateV(date)||date<x.data||date>todayV())return alert('Data inválida.');if(!confirm('Transferir '+x.container+' para containers vazios?'))return;await vsync();if(!adminV())return;if(vd.some(y=>!y.saida&&vnorm(y.container)===x.container))return alert('Container já consta nos vazios.');const item={id:'pat_'+x.id,container:x.container,projeto:x.projeto,descricao:x.descricao,local,data:x.data,hora:x.hora,limite:x.limite||'',agenda:'',agHora:'',terminal:'',obs:'Projeto '+x.projeto+' / '+x.descricao,descarga:date};vchange(item);pchange({...x,local,docaDescarga:x.doca||'',doca:'',descarga:date})}
+$('pform').onsubmit=e=>{e.preventDefault();if(!adminV()||pbusy)return;if(!pe){preencherBaixaPat();if(!/^[A-Z]{4}\d{7}$/.test(vnorm($('pcontainer').value)))return alert('Informe o número completo do container.');if(baixaPBusy||baixaEmCurso.has(vnorm($('pcontainer').value)))return alert('Aguarde a consulta da baixa deste container.');if(!baixaConsultada.has(vnorm($('pcontainer').value)))return alert('Não foi possível confirmar a baixa no Firebase. Clique novamente no campo Container para consultar.');}const x=Object.fromEntries(pkeys.map(k=>[k,$('p'+k).value.trim()]));x.container=vnorm(x.container);x.descricao=x.descricao.toUpperCase();if(!x.container||(!x.projeto&&!pd.find(y=>y.id===pe)?.nfPendente))return alert('Preencha os campos obrigatórios.');if(pd.some(y=>y.id!==pe&&!y.descarga&&y.container===x.container))return alert('Container já cadastrado no pátio.');if(x.descarga&&x.descarga<x.data)return alert('Descarga anterior à baixa.');const old=pd.find(y=>y.id===pe);if(x.descarga&&!old?.descarga){return alert('Salve sem data de descarga e use o botão Descarregar para transferir aos vazios.')}const d=pe?null:baixaParaNovoPat(x.container);if(((!x.data&&!old?.baixaConfirmadaManual)||old?.aguardandoBaixa===true)&&x.doca)return alert('Registre a baixa antes de encostar.');pchange({...old,...x,...(old?.nfPendente&&x.projeto&&Number(x.cxs)>0&&Number(x.refs)>0?{nfPendente:false}:{}),id:pe||crypto.randomUUID(),prior:$('pprior').checked,...(!pe?{aguardandoBaixa:!d,movBaixaId:d?String(d.id):'',baixaDesde:todayV()}:{} )});pclear()};
 
 // Vínculo de baixa: uma correção de Movimentações e as alterações do pátio são atômicas.
 function movEhBaixa(m){return String(m?.atividade||'').trim().toUpperCase()==='BAIXA';}
@@ -663,8 +663,8 @@ function baixaParaNovoPat(code){
 }
 function baixaMovKey(m){return [codigoSaidaV(m?.container),m?.atividade||'',m?.data||'',m?.hora||'',m?.local||''].join('|');}
 function baixaPatKey(x){return [codigoSaidaV(x.container),x.data||'',x.hora||'',x.local||'',x.movBaixaId||'',x.aguardandoBaixa===true,x.baixaDesde||'',x.doca||'',x.descarga||''].join('|');}
-function patchBaixaConfirmada(m){return {data:m.data,hora:horaSaidaV(m.hora),local:m.local||'',movBaixaId:String(m.id),aguardandoBaixa:false};}
-function patchBaixaAguardando(x,day){return {data:'',hora:'',movBaixaId:'',aguardandoBaixa:true,baixaDesde:x.baixaDesde||day||x.data||todayV()};}
+function patchBaixaConfirmada(m){return {data:m.data,hora:horaSaidaV(m.hora),local:m.local||'',movBaixaId:String(m.id),aguardandoBaixa:false,baixaConfirmadaManual:false};}
+function patchBaixaAguardando(x,day){return {data:'',hora:'',movBaixaId:'',aguardandoBaixa:true,baixaConfirmadaManual:false,baixaDesde:x.baixaDesde||day||x.data||todayV()};}
 function planejarVinculoBaixa(rows,movs,old,next){
  const oldCode=movEhBaixa(old)?codigoSaidaV(old.container):'',newCode=movEhBaixa(next)?codigoSaidaV(next.container):'',id=String(next.id);
  const changes=[];
@@ -737,9 +737,9 @@ async function revisarBaixaPat(x){
   const rows=await patioBaixaDocs([x.container]),live=rows.find(a=>a.id===x.id);if(!live||live.descarga||live.doca||pp.some(q=>q.id===live.id))throw Error('Cadastro alterado ou com sincronização pendente.');
   const movs=await consultasMovContainer([x.container]);const end=rows.filter(a=>a.descarga).map(a=>a.descarga).sort().at(-1)||'';
   const start=live.data||live.baixaDesde||todayV();const valid=movs.filter(m=>baixaReal(m)&&codigoSaidaV(m.container)===codigoSaidaV(x.container)&&m.data>=start&&m.data>end&&m.data<=todayV()).sort((a,b)=>(a.data+' '+a.hora).localeCompare(b.data+' '+b.hora));
-  const patch=valid.length?patchBaixaConfirmada(valid[0]):patchBaixaAguardando(live,start);
+  const patch=valid.length?patchBaixaConfirmada(valid[0]):live.baixaConfirmadaManual?{aguardandoBaixa:false}:patchBaixaAguardando(live,start);
   await runTransaction(db,async tx=>{const ref=doc(db,PC,live.id),snap=await tx.get(ref);if(!snap.exists()||baixaPatKey(snap.data())!==baixaPatKey(live)||!adminV())throw Error('Cadastro mudou.');if(valid.length){const m=await tx.get(doc(db,COLECAO,String(valid[0].id)));if(!m.exists()||baixaMovKey(m.data())!==baixaMovKey(valid[0]))throw Error('Baixa mudou.');}tx.update(ref,patch);});
-  pd=unico([...pd.filter(a=>a.id!==live.id),{...live,...patch}]);pstore();alert(valid.length?'Baixa confirmada.':'Container aguardando baixa. Projeto e programação preservados.');
+  pd=unico([...pd.filter(a=>a.id!==live.id),{...live,...patch}]);pstore();alert(valid.length?'Baixa confirmada.':live.baixaConfirmadaManual?'Baixa informada manualmente; data e hora ainda não localizadas nas Movimentações.':'Container aguardando baixa. Projeto e programação preservados.');
  }catch(e){reportQuota(e);alert('Não foi possível conferir: '+e.message);}finally{pbusy=false;prender();prevRender();}
 }
 
@@ -1279,27 +1279,126 @@ async function atualizarNfsDia11(){
  return nfs11Concluidas;
 }
 
+
+// 28/12/2026 — uma NF recebida e quatro containers com baixa informada, NF pendente.
+const lote2812=Object.freeze({
+ HAMU1843719:{projeto:'2611038',descricao:'MOP GIRATÓRIO DUO',cxs:375,refs:1,nf:'003560',invoice:'MGL-IN-26-00987',emissaoNF:'2026-12-21',transportadora:'ROMALOG',baixaPrevista:'2026-12-26',local:'ITJ',referenciaNF:'1.26042.80.1011',quantidadePCS:4500,nfPendente:false},
+ HAMU4845660:{nfPendente:true},HLBU1626570:{nfPendente:true},HAMU4327953:{nfPendente:true},HAMU2228186:{nfPendente:true}
+});
+let lote2812Status='Lote 28/12 — aguardando sincronização.';
+function plano2812(c,r,rows,vazios,movs,hoje,pend){
+ const ps=rows.filter(x=>codigoSaidaV(x.container)===c),vs=vazios.filter(x=>codigoSaidaV(x.container)===c);
+ const active=ps.filter(x=>!x.descarga),history=ps.filter(x=>x.descarga).sort((a,b)=>String(b.descarga).localeCompare(String(a.descarga)));
+ if(active.length>1)return null;
+ let old=active[0];
+ const end=history[0]?.descarga||'';
+ const valid=movs.filter(m=>codigoSaidaV(m.container)===c&&baixaReal(m)&&m.data>='2026-12-01'&&m.data<=hoje&&!pend.has(String(m.id)));
+ // Never match an older cycle or duplicate an existing container in vazios.
+ if(old&&r.projeto&&old.projeto&&String(old.projeto)!==r.projeto)return null;
+ if(old&&old.data&&old.data<'2026-12-01')return null;
+ const candidates=valid.filter(m=>m.data>end&&m.data>=String(old?.baixaDesde||old?.data||r.baixaPrevista||'2026-12-01'));
+ const linked=old?.movBaixaId?valid.find(m=>String(m.id)===String(old.movBaixaId)):null;
+ const m=linked||(candidates.length===1?candidates[0]:null);
+ if(!old&&history.length&&(!m||vs.some(x=>!x.saida))){
+  const h=history[0];
+  if(h.descarga>='2026-12-26'&&(!r.projeto||String(h.projeto)===r.projeto))old=h;
+  else return null;
+ }
+ if(!old&&vs.some(x=>!x.saida))return null;
+ if(!old&&history.length&&!m)return null;
+ if(old&&!old.descarga&&vs.some(x=>!x.saida))return null;
+ const patch={};
+ if(r.nfPendente){
+  // Retain all NF details already recorded by another user.
+  if(!old?.nf&&!(Number(old?.cxs)>0&&Number(old?.refs)>0))patch.nfPendente=true;
+ }else{
+  Object.assign(patch,r);
+  if(old?.local)delete patch.local;
+ }
+ if(!old?.descarga){
+  if(m&&(!old?.data||old.aguardandoBaixa===true)&&(!old?.doca||!old?.data))Object.assign(patch,patchBaixaConfirmada(m));
+  else if(r.nfPendente&&(!old?.data||old.aguardandoBaixa===true)){
+   patch.aguardandoBaixa=false;patch.baixaConfirmadaManual=true;
+   // If there is no verified movement, never invent its date or hour.
+   if(old?.aguardandoBaixa===true){patch.data='';patch.hora='';patch.movBaixaId='';}
+  }
+ }
+ const item=old?null:{...Object.fromEntries(pkeys.map(k=>[k,''])),id:'lote_20261228_'+c,container:c,nf:'',prior:false,aguardandoBaixa:true,movBaixaId:'',baixaDesde:r.baixaPrevista||'2026-12-01',...patch};
+ const v=old?.descarga?vs.filter(x=>x.id==='pat_'+old.id||x.descarga===old.descarga&&x.data===old.data):[];
+ return {c,old,item,patch,m:patch.movBaixaId?m:null,v:r.nfPendente?[]:v};
+}
+async function aplicarLote2812(){
+ if(!adminV()||pbusy)return false;
+ try{
+  if(pp.length||vp.length||pendentes.length)throw Error('Sincronize as pendências locais primeiro.');
+  const marker=doc(db,PC+'_imports','lote_20261228_v1'),codes=Object.keys(lote2812);
+  const mark=await getDocFromServer(marker),done=new Set(mark.exists()?(mark.data().concluidos||[]):[]),pending=codes.filter(c=>!done.has(c));
+  if(!pending.length){lote2812Status='Lote 28/12: 5/5 sincronizados.';return true;}
+  const moves=await consultasMovContainer(pending),variants=variantesMov(pending),vazios=[];
+  for(let i=0;i<variants.length;i+=30){
+   const sn=await getDocsFromServer(query(collection(db,VC),where('container','in',variants.slice(i,i+30))));
+   for(const d of sn.docs)vazios.push({...d.data(),id:d.id});
+  }
+  const blocked=new Set([...pendentes.map(x=>String(x.id)),...deletados.map(String)]);
+  const actions=pending.map(c=>plano2812(c,lote2812[c],pd,vazios,moves,todayV(),blocked)).filter(Boolean);
+  const result=await runTransaction(db,async tx=>{
+   const mk=await tx.get(marker),completed=new Set(mk.exists()?(mk.data().concluidos||[]):[]),changes=[];
+   for(const a of actions){
+    if(completed.has(a.c))continue;
+    const ref=doc(db,PC,a.old?.id||a.item.id),sn=await tx.get(ref);
+    if(a.old){
+     if(!sn.exists()||baixaPatKey(sn.data())!==baixaPatKey(a.old)||['projeto','descricao','cxs','refs','nf','nfPendente','limite','programada','baixaConfirmadaManual'].some(k=>String(sn.data()[k]??'')!==String(a.old[k]??'')))continue;
+    }else if(sn.exists())continue;
+    if(a.m){const ms=await tx.get(doc(db,COLECAO,String(a.m.id)));if(!ms.exists()||baixaMovKey(ms.data())!==baixaMovKey(a.m))continue;}
+    const vtargets=[];
+    for(const v of a.v){const vr=doc(db,VC,v.id),sv=await tx.get(vr);if(sv.exists()&&['container','projeto','data','descarga','nf','descricao'].every(k=>String(sv.data()[k]??'')===String(v[k]??'')))vtargets.push({ref:vr,old:v});}
+    if(vtargets.length!==a.v.length)continue;
+    changes.push({...a,ref,vtargets});completed.add(a.c);
+   }
+   if(!adminV())throw Error('Acesso encerrado.');
+   for(const a of changes){
+    if(a.old){if(Object.keys(a.patch).length)tx.update(a.ref,a.patch);}else tx.set(a.ref,a.item);
+    for(const v of a.vtargets){const {baixaPrevista,local,...patch}=a.patch;tx.update(v.ref,patch);}
+   }
+   if(changes.length)tx.set(marker,{data:new Date().toISOString(),total:codes.length,concluidos:[...completed],pendentes:codes.filter(c=>!completed.has(c))});
+   return {changes,completed:[...completed]};
+  });
+  if(!adminV())return false;
+  for(const a of result.changes){
+   if(a.old)pd=pd.map(x=>x.id===a.old.id?{...x,...a.patch}:x);
+   else if(!pd.some(x=>x.id===a.item.id))pd.push(a.item);
+   for(const v of a.vtargets){const {baixaPrevista,local,...patch}=a.patch;vd=vd.map(x=>x.id===v.old.id?{...x,...patch}:x);}
+  }
+  pstore();vstore();prender();vrender();
+  const rest=codes.filter(c=>!result.completed.includes(c));
+  lote2812Status='Lote 28/12: '+result.completed.length+'/5 sincronizados.'+(rest.length?' Conferir ciclo: '+rest.join(', '):'');
+  if(rest.length)console.warn(lote2812Status);
+  return !rest.length;
+ }catch(e){console.error(e);reportQuota(e);lote2812Status='Lote 28/12 — gravação não confirmada: '+e.message;return false;}
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
  if(!await psync()||!adminV())return false;
+ const lote28OK=await aplicarLote2812();
  const lote15OK=await aplicarLote1512(true);
  const nfs16OK=await aplicarNfs1612(true);
  const progFuturaOK=await aplicarProgFutura(true);
- if(adminV()){const st=$('pstatus');st.textContent=lote15OK&&nfs16OK&&progFuturaOK?'Firebase: online':'Firebase: atualização parcial';st.title=[lote1512Status,nfs1612Status,progFuturaStatus].join(' | ');}
+ if(adminV()){const st=$('pstatus');st.textContent=lote28OK&&lote15OK&&nfs16OK&&progFuturaOK?'Firebase: online':'Firebase: atualização parcial';st.title=[lote2812Status,lote1512Status,nfs1612Status,progFuturaStatus].join(' | ');}
  const nfs11OK=await atualizarNfsDia11();
  // O novo lote não depende do sucesso das migrações de NFs anteriores.
  if(!await importarIngresso07())return false;
  const nfs08OK=await atualizarNfsDia08();
   const nfs09OK=await atualizarNfsDia09();
- if(migracoesConcluidas){const progOK=await atualizarProgramacao09();return progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&nfs08OK&&nfs09OK&&progOK;}
+ if(migracoesConcluidas){const progOK=await atualizarProgramacao09();return lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&nfs08OK&&nfs09OK&&progOK;}
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
- if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
+ if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  // Somente migrações ainda pendentes podem consultar os outros registros.
  if(!await vsync(false)||!adminV())return false;
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocFromServer(marker);
- if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
+ if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  const baixas=await consultasMovContainer(loteFotos.map(x=>x.container));dados=unico([...dados,...baixas]);salvarLocal();
  let n=0;
  for(const r of loteFotos){
@@ -1310,7 +1409,7 @@ async function importarAutomatico(){
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
  await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;
- $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;
+ $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;
  }catch(e){console.error(e);reportQuota(e);$('pinfo').textContent='Cadastro automático pendente. Recarregue a página (F5).';return false;}
  finally{autoImportBusy=false;prender();}
 }
