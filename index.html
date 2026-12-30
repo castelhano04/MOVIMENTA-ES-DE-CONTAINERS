@@ -1454,29 +1454,112 @@ async function aplicarLote2912(){
  }catch(e){console.error(e);reportQuota(e);lote2912Status='NFs 29/12 — gravação não confirmada: '+e.message;return false;}
 }
 
+
+// 29/12/2026 — projeto 2611026, baixa confirmada pelo usuário.
+// DUIMP e e-mail informam 13.200 PCS, vencimento em 12/01/2027 e uma referência.
+// 660 caixas confirmadas pelo usuário; a NF ainda não foi enviada.
+const projeto2611026=Object.freeze({
+ container:'ONEU9582850',projeto:'2611026',descricao:'ROUPÃO MICROFIBRA',cxs:660,refs:1,
+ quantidadePCS:13200,referenciaNF:'1.16026.80.9999',duimp:'26BR0002672879-7',
+ invoice:'MGL-IN-26-00993',hbl:'SHYY26101921',limite:'2027-01-12',
+ local:'ITJ',dataBaixaInformada:'2026-12-29'
+});
+let projeto2611026Status='Projeto 2611026 — aguardando sincronização.';
+function plano2611026(rows,vazios,movs,hoje,blocked){
+ const r=projeto2611026,c=r.container,date=r.dataBaixaInformada;
+ if(hoje<date)return null;
+ const ps=rows.filter(x=>codigoSaidaV(x.container)===c),vs=vazios.filter(x=>codigoSaidaV(x.container)===c);
+ const active=ps.filter(x=>!x.descarga),hist=ps.filter(x=>x.descarga&&x.descarga>=date);
+ if(active.length>1||hist.length>1||active.length&&hist.length)return null;
+ const old=active[0]||hist[0]||null;
+ if(old&&String(old.projeto||'').trim()&&String(old.projeto).trim()!==r.projeto)return null;
+ const vm=old?.descarga?vs.filter(x=>x.id==='pat_'+old.id||x.descarga===old.descarga&&!!old.data&&x.data===old.data):[];
+ if(vm.length>1||vm.some(v=>v.projeto&&String(v.projeto)!==r.projeto)||vs.some(x=>!x.saida&&!vm.includes(x)))return null;
+ if(!old&&vs.some(v=>v.saida&&v.saida>=date))return null;
+ if(old?.data&&validDateV(old.data)&&old.data!==date&&!pAguardaBaixa(old)&&!old.baixaConfirmadaManual)return null;
+ const valid=movs.filter(m=>codigoSaidaV(m.container)===c&&baixaReal(m)&&m.data===date&&localSaidaV(m.local)==='ITJ'&&!blocked.has(String(m.id)));
+ const linked=old?.movBaixaId?valid.find(m=>String(m.id)===String(old.movBaixaId)):null;
+ // Conserva vínculo e horário existentes; se não houver, não inventa hora.
+ const m=linked||(valid.length===1?valid[0]:null);
+ const {container,dataBaixaInformada,local,...details}=r;
+ const patch={...details,...(!old?.nf&&!old?.nfRecebida?{nfPendente:true}:{})};
+ if(!old?.descarga){
+  if(m&&(!old?.data||!old?.hora||pAguardaBaixa(old)||old.baixaConfirmadaManual)){
+   Object.assign(patch,patchBaixaConfirmada(m));patch.local=m.local||local;
+  }else if(!old?.data||pAguardaBaixa(old)||!old.hora||old.baixaConfirmadaManual){
+   Object.assign(patch,{data:date,hora:old?.data===date?old.hora||'':'',aguardandoBaixa:false,baixaConfirmadaManual:true,baixaDesde:date,local:old?.local||local});
+  }
+  if(!old?.local&&!patch.local)patch.local=local;
+ }
+ const item=old?null:{...Object.fromEntries(pkeys.map(k=>[k,''])),id:'projeto_2611026_'+c,container:c,nf:'',prior:false,baixaDesde:date,movBaixaId:'',...patch};
+ const vpatch={...details,...(!old?.nf&&!old?.nfRecebida?{nfPendente:true}:{})};
+ return {old,item,patch,m:patch.movBaixaId?m:null,vm,vpatch};
+}
+async function aplicarProjeto2611026(){
+ if(!adminV()||pbusy)return false;
+ try{
+  if(pp.length||vp.length||pendentes.length)throw Error('Sincronize as pendências locais primeiro.');
+  const r=projeto2611026,c=r.container,marker=doc(db,PC+'_imports','projeto_2611026_20261229_v1');
+  const mark=await getDocFromServer(marker);
+  if(mark.exists()){projeto2611026Status='Projeto 2611026 sincronizado.';return true;}
+  const moves=await consultasMovContainer([c]),variants=variantesMov([c]),vazios=[];
+  for(let i=0;i<variants.length;i+=30){
+   const sn=await getDocsFromServer(query(collection(db,VC),where('container','in',variants.slice(i,i+30))));
+   for(const d of sn.docs)vazios.push({...d.data(),id:d.id});
+  }
+  const action=plano2611026(pd,vazios,moves,todayV(),new Set([...pendentes.map(x=>String(x.id)),...deletados.map(String)]));
+  if(!action){projeto2611026Status='Projeto 2611026 — conferir cadastro/ciclo de '+c;console.warn(projeto2611026Status);return false;}
+  const result=await runTransaction(db,async tx=>{
+   const mk=await tx.get(marker);if(mk.exists())return {ok:true,changes:false};
+   const a=action,ref=doc(db,PC,a.old?.id||a.item.id),sn=await tx.get(ref);
+   if(a.old){
+    if(!sn.exists()||baixaPatKey(sn.data())!==baixaPatKey(a.old)||['projeto','descricao','cxs','refs','nf','nfPendente','nfRecebida','limite','programada','baixaConfirmadaManual'].some(k=>String(sn.data()[k]??'')!==String(a.old[k]??'')))return {ok:false,changes:false};
+   }else if(sn.exists())return {ok:false,changes:false};
+   if(a.m){const ms=await tx.get(doc(db,COLECAO,String(a.m.id)));if(!ms.exists()||baixaMovKey(ms.data())!==baixaMovKey(a.m))return {ok:false,changes:false};}
+   const vtargets=[];
+   for(const v of a.vm){const vr=doc(db,VC,v.id),sv=await tx.get(vr);if(!sv.exists()||['container','projeto','data','descarga','nf','descricao','limite','saida'].some(k=>String(sv.data()[k]??'')!==String(v[k]??'')))return {ok:false,changes:false};vtargets.push(vr);}
+   if(!adminV())throw Error('Acesso encerrado.');
+   if(a.old)tx.update(ref,a.patch);else tx.set(ref,a.item);
+   for(const vr of vtargets)tx.update(vr,a.vpatch);
+   tx.set(marker,{data:new Date().toISOString(),container:c,projeto:r.projeto});
+   return {ok:true,changes:true};
+  });
+  if(!adminV())return false;
+  if(result.changes){
+   if(action.old)pd=pd.map(x=>x.id===action.old.id?{...x,...action.patch}:x);
+   else if(!pd.some(x=>x.id===action.item.id))pd.push(action.item);
+   for(const v of action.vm)vd=vd.map(x=>x.id===v.id?{...x,...action.vpatch}:x);
+   pstore();vstore();prender();vrender();
+  }else if(result.ok){await psync();}
+  projeto2611026Status=result.ok?'Projeto 2611026 sincronizado.':'Projeto 2611026 — cadastro alterado; conferir ao atualizar.';
+  return result.ok;
+ }catch(e){console.error(e);reportQuota(e);projeto2611026Status='Projeto 2611026 — gravação não confirmada: '+e.message;return false;}
+}
+
 async function importarAutomatico(){
  if(!adminV()||autoImportBusy)return;autoImportBusy=true;
  try{
  if(!await psync()||!adminV())return false;
  const lote28OK=await aplicarLote2812();
  const lote29OK=await aplicarLote2912();
+ const projeto26OK=await aplicarProjeto2611026();
  const lote15OK=await aplicarLote1512(true);
  const nfs16OK=await aplicarNfs1612(true);
  const progFuturaOK=await aplicarProgFutura(true);
- if(adminV()){const st=$('pstatus');st.textContent=lote29OK&&lote28OK&&lote15OK&&nfs16OK&&progFuturaOK?'Firebase: online':'Firebase: atualização parcial';st.title=[lote2912Status,lote2812Status,lote1512Status,nfs1612Status,progFuturaStatus].join(' | ');}
+ if(adminV()){const st=$('pstatus');st.textContent=projeto26OK&&lote29OK&&lote28OK&&lote15OK&&nfs16OK&&progFuturaOK?'Firebase: online':'Firebase: atualização parcial';st.title=[projeto2611026Status,lote2912Status,lote2812Status,lote1512Status,nfs1612Status,progFuturaStatus].join(' | ');}
  const nfs11OK=await atualizarNfsDia11();
  // O novo lote não depende do sucesso das migrações de NFs anteriores.
  if(!await importarIngresso07())return false;
  const nfs08OK=await atualizarNfsDia08();
   const nfs09OK=await atualizarNfsDia09();
- if(migracoesConcluidas){const progOK=await atualizarProgramacao09();return lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&nfs08OK&&nfs09OK&&progOK;}
+ if(migracoesConcluidas){const progOK=await atualizarProgramacao09();return projeto26OK&&lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&nfs08OK&&nfs09OK&&progOK;}
  const finalMarker=await getDocFromServer(doc(db,PC+'_imports','demurrage_gerente_20261203_v1'));
- if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
+ if(finalMarker.exists()){if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return projeto26OK&&lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  // Somente migrações ainda pendentes podem consultar os outros registros.
  if(!await vsync(false)||!adminV())return false;
  const marker=doc(db,PC+'_imports','fotos_oficiais_41_20261201');
  const m=await getDocFromServer(marker);
- if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
+ if(m.exists()){await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return projeto26OK&&lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;}
  const baixas=await consultasMovContainer(loteFotos.map(x=>x.container));dados=unico([...dados,...baixas]);salvarLocal();
  let n=0;
  for(const r of loteFotos){
@@ -1487,7 +1570,7 @@ async function importarAutomatico(){
  await setDoc(doc(db,PC,x.id),x);pd.push(x);n++;pstore();prender();
  }
  await setDoc(marker,{importadoEm:new Date().toISOString(),total:n});await atualizarNfs();await atualizarNfsDez();await atualizarNfsLote3();await atualizarProgramacaoDez();await corrigirPatioV4();await prioridadeFotoV5();await atualizarNfsDia02();await atualizarSunsetDia02();await atualizarDemurrageGerente03();if(!await atualizarNfsDia03())return false;if(!await atualizarNfsDia07())return false;
- $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;
+ $('pinfo').textContent='Cadastro inicial concluído: '+n+' novos containers.';migracoesConcluidas=true;const ingressoOK=await importarIngresso07();const progOK=await atualizarProgramacao09();return projeto26OK&&lote29OK&&lote28OK&&progFuturaOK&&nfs16OK&&lote15OK&&nfs11OK&&ingressoOK&&nfs08OK&&nfs09OK&&progOK;
  }catch(e){console.error(e);reportQuota(e);$('pinfo').textContent='Cadastro automático pendente. Recarregue a página (F5).';return false;}
  finally{autoImportBusy=false;prender();}
 }
